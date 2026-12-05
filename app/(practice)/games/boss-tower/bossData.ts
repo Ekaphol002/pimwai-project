@@ -1,0 +1,707 @@
+import { MONKEYTYPE_THAI_WORDS } from '@/lib/thaiWords';
+import { MONKEYTYPE_ENGLISH_WORDS } from '@/lib/englishWords';
+
+export type HeroClassId = 'knight' | 'swordsman' | 'archer' | 'mage' | 'assassin';
+
+export type WordLengthMode = 'short' | 'fast' | 'normal' | 'long';
+
+export interface HeroClassConfig {
+  id: HeroClassId;
+  name: string;
+  englishName: string;
+  roleTag: string;
+  accentColor: string;
+  badgeBg: string;
+  summary: string;
+  trait: string;
+  wordLengthLabel: string;
+  wordLengthMode: WordLengthMode;
+  hpBonus: number;
+  shieldBonus: number;
+  dmgMul: number;
+  critChanceBonus: number;
+  critDmgBonus: number;
+  goldenChance: number;
+  stunPushback: number;
+  isRanged: boolean;
+  stats: {
+    atk: number; // 1..5
+    hp: number; // 1..5
+    speed: number; // 1..5 (shorter words = higher speed)
+    crit: number; // 1..5
+    stun: number; // 1..5
+  };
+}
+
+export const HERO_CLASSES: HeroClassConfig[] = [
+  {
+    id: 'knight',
+    name: 'อัศวิน',
+    englishName: 'Knight',
+    roleTag: 'สมดุล • ถึกทน',
+    accentColor: '#2563eb',
+    badgeBg: 'bg-blue-600',
+    summary: 'เลือดเยอะ มีโล่ติดตัวตั้งแต่เริ่ม ดาเมจและความยาวคำสมดุล',
+    trait: 'HP +2 • โล่เริ่มต้น +1 • คำความยาวกลาง',
+    wordLengthLabel: 'คำกลาง',
+    wordLengthMode: 'normal',
+    hpBonus: 2,
+    shieldBonus: 1,
+    dmgMul: 1.0,
+    critChanceBonus: 0,
+    critDmgBonus: 0,
+    goldenChance: 0.16,
+    stunPushback: 32,
+    isRanged: false,
+    stats: { atk: 3, hp: 5, speed: 3, crit: 2, stun: 2 }
+  },
+  {
+    id: 'swordsman',
+    name: 'นักดาบ',
+    englishName: 'Swordsman',
+    roleTag: 'ดาเมจหนัก',
+    accentColor: '#e11d48',
+    badgeBg: 'bg-rose-600',
+    summary: 'ฟันหนักสุดในทุกสาย ดาเมจแรงสะใจ แต่ต้องพิมพ์คำที่ยาวขึ้น',
+    trait: 'ดาเมจ x1.48 • คริ +5% • คำยาว',
+    wordLengthLabel: 'คำยาว',
+    wordLengthMode: 'long',
+    hpBonus: 0,
+    shieldBonus: 0,
+    dmgMul: 1.48,
+    critChanceBonus: 0.05,
+    critDmgBonus: 0.1,
+    goldenChance: 0.16,
+    stunPushback: 32,
+    isRanged: false,
+    stats: { atk: 5, hp: 3, speed: 2, crit: 3, stun: 2 }
+  },
+  {
+    id: 'archer',
+    name: 'นักธนู',
+    englishName: 'Archer',
+    roleTag: 'ยิงรัว • คำสั้น',
+    accentColor: '#059669',
+    badgeBg: 'bg-emerald-600',
+    summary: 'คำสั้นพิมพ์รัวไวมาก ปั่นคอมโบต่อเนื่องได้ง่าย ดาเมจต่อคำเบาหน่อย',
+    trait: 'คำสั้นพิเศษ • ดาเมจ x0.74 • คริ +8%',
+    wordLengthLabel: 'คำสั้น',
+    wordLengthMode: 'short',
+    hpBonus: -1,
+    shieldBonus: 0,
+    dmgMul: 0.74,
+    critChanceBonus: 0.08,
+    critDmgBonus: 0,
+    goldenChance: 0.16,
+    stunPushback: 32,
+    isRanged: true,
+    stats: { atk: 2, hp: 2, speed: 5, crit: 3, stun: 2 }
+  },
+  {
+    id: 'mage',
+    name: 'นักเวท',
+    englishName: 'Mage',
+    roleTag: 'คุมเกม • สตั้นรัว',
+    accentColor: '#7c3aed',
+    badgeBg: 'bg-violet-600',
+    summary: 'ออกคำทองสตั้นบ่อยกว่าสายอื่น 2 เท่า และผลักเกจบอสแรงมาก แลกกับคำยาว',
+    trait: 'โอกาสคำสตั้น 34% • ผลักเกจ 52% • คำยาว',
+    wordLengthLabel: 'คำยาว',
+    wordLengthMode: 'long',
+    hpBonus: -1,
+    shieldBonus: 0,
+    dmgMul: 1.08,
+    critChanceBonus: 0,
+    critDmgBonus: 0,
+    goldenChance: 0.34,
+    stunPushback: 52,
+    isRanged: true,
+    stats: { atk: 3, hp: 2, speed: 2, crit: 2, stun: 5 }
+  },
+  {
+    id: 'assassin',
+    name: 'นักฆ่า',
+    englishName: 'Assassin',
+    roleTag: 'คริติคอล • ไวจัด',
+    accentColor: '#0891b2',
+    badgeBg: 'bg-cyan-600',
+    summary: 'สายคริติคอลสุดเดือด พิมพ์คล่องคำสั้น-กลาง ระเบิดดาเมจคริแรง แต่ตัวบาง',
+    trait: 'คริ +22% • ดาเมจคริ +0.45x • HP -1',
+    wordLengthLabel: 'สั้น-กลาง',
+    wordLengthMode: 'fast',
+    hpBonus: -1,
+    shieldBonus: 0,
+    dmgMul: 0.9,
+    critChanceBonus: 0.22,
+    critDmgBonus: 0.45,
+    goldenChance: 0.16,
+    stunPushback: 32,
+    isRanged: false,
+    stats: { atk: 3, hp: 2, speed: 4, crit: 5, stun: 2 }
+  }
+];
+
+export function getHeroClassConfig(id: HeroClassId): HeroClassConfig {
+  return HERO_CLASSES.find((h) => h.id === id) ?? HERO_CLASSES[0];
+}
+
+export type MonsterSpriteId =
+  | 'slime_forest'
+  | 'goblin'
+  | 'wolf_meadow'
+  | 'boar_meadow'
+  | 'bee_knight'
+  | 'royal_golem'
+  | 'scorpion'
+  | 'mummy'
+  | 'cactus'
+  | 'scarab'
+  | 'sand_worm'
+  | 'pharaoh'
+  | 'shroom'
+  | 'treant'
+  | 'orc'
+  | 'wisp_forest'
+  | 'stag_beetle'
+  | 'forest_king'
+  | 'slime_ice'
+  | 'penguin'
+  | 'yeti'
+  | 'ice_golem'
+  | 'snow_owl'
+  | 'frost_dragon'
+  | 'ninja'
+  | 'kitsune'
+  | 'samurai'
+  | 'lantern_yokai'
+  | 'tengu'
+  | 'oni_shogun'
+  | 'bat'
+  | 'skeleton'
+  | 'gargoyle'
+  | 'storm_elemental'
+  | 'mimic_chest'
+  | 'thunder_knight'
+  | 'toad'
+  | 'spider'
+  | 'venom_beast'
+  | 'carnivore_plant'
+  | 'swamp_croc'
+  | 'hydra_queen'
+  | 'ghost'
+  | 'wizard'
+  | 'sun_owl'
+  | 'cursed_eye'
+  | 'sphinx_cat'
+  | 'anubis'
+  | 'magma_imp'
+  | 'hellhound'
+  | 'lava_golem'
+  | 'fire_phoenix'
+  | 'obsidian_knight'
+  | 'crimson_dragon'
+  | 'crab'
+  | 'shark'
+  | 'pirate'
+  | 'jellyfish'
+  | 'pufferfish'
+  | 'kraken'
+  | 'drone'
+  | 'cyber_mech'
+  | 'neon_virus'
+  | 'holo_cat'
+  | 'turret_bot'
+  | 'mecha_dragon'
+  | 'alien'
+  | 'nebula_knight'
+  | 'astral_golem'
+  | 'ufo_saucer'
+  | 'star_slime'
+  | 'cosmic_overlord';
+
+export interface BossConfig {
+  tier: number;
+  spriteId: MonsterSpriteId;
+  name: string;
+  englishName: string;
+  title: string;
+  accentColor: string;
+  hpBarColor: string;
+  baseHp: number;
+  attackIntervalMs: number;
+  quote: string;
+}
+
+interface BiomeStageRoster {
+  biomeId: number;
+  monsters: [BossConfig, BossConfig, BossConfig, BossConfig, BossConfig];
+  boss: BossConfig;
+}
+
+const BIOME_ROSTERS: BiomeStageRoster[] = [
+  // ด่าน 1 (ชั้น 1-10): อาณาจักรคีย์แคป
+  {
+    biomeId: 1,
+    monsters: [
+      { tier: 1, spriteId: 'slime_forest', name: 'สไลม์พงไพร', englishName: 'Forest Slime', title: 'มอนสเตอร์ทุ่งหญ้า', accentColor: '#22c55e', hpBarColor: 'bg-emerald-500', baseHp: 110, attackIntervalMs: 8500, quote: 'ดึ๋งๆ...' },
+      { tier: 2, spriteId: 'goblin', name: 'ก็อบลินนักล่า', englishName: 'Goblin Scout', title: 'จอมป่วนทุ่งหญ้า', accentColor: '#65a30d', hpBarColor: 'bg-lime-600', baseHp: 125, attackIntervalMs: 8200, quote: 'ฮิๆ!' },
+      { tier: 3, spriteId: 'wolf_meadow', name: 'หมาป่าทุ่งหญ้า', englishName: 'Meadow Wolf', title: 'นักล่าความเร็ว', accentColor: '#64748b', hpBarColor: 'bg-slate-500', baseHp: 140, attackIntervalMs: 8000, quote: 'โฮ่ง!' },
+      { tier: 4, spriteId: 'boar_meadow', name: 'หมูป่าเขี้ยวตัน', englishName: 'Wild Boar', title: 'นักชนแห่งพงไพร', accentColor: '#92400e', hpBarColor: 'bg-amber-700', baseHp: 155, attackIntervalMs: 7850, quote: 'อู๊ดด!' },
+      { tier: 5, spriteId: 'bee_knight', name: 'ผึ้งหลวงนักรบ', englishName: 'Royal Bee', title: 'เหล็กในพิฆาต', accentColor: '#eab308', hpBarColor: 'bg-yellow-500', baseHp: 170, attackIntervalMs: 7700, quote: 'หึ่งๆ!' }
+    ],
+    boss: { tier: 6, spriteId: 'royal_golem', name: 'อัศวินเกราะทอง', englishName: 'Royal Golem', title: 'บอสใหญ่ด่าน 1', accentColor: '#d97706', hpBarColor: 'bg-amber-500', baseHp: 240, attackIntervalMs: 7200, quote: 'จงพิสูจน์ฝีมือ!' }
+  },
+  // ด่าน 2 (ชั้น 11-20): ทะเลทรายทองคำ
+  {
+    biomeId: 2,
+    monsters: [
+      { tier: 7, spriteId: 'scorpion', name: 'แมงป่องทราย', englishName: 'Sand Scorpion', title: 'อสูรทะเลทราย', accentColor: '#d97706', hpBarColor: 'bg-amber-600', baseHp: 210, attackIntervalMs: 7400, quote: 'กริ๊กๆ!' },
+      { tier: 8, spriteId: 'mummy', name: 'มัมมี่โบราณ', englishName: 'Ancient Mummy', title: 'ผู้พิทักษ์พีระมิด', accentColor: '#ca8a04', hpBarColor: 'bg-yellow-600', baseHp: 225, attackIntervalMs: 7300, quote: 'คำสาปทราย!' },
+      { tier: 9, spriteId: 'cactus', name: 'กระบองเพชรยักษ์', englishName: 'Cactus Fiend', title: 'หนามพิฆาต', accentColor: '#16a34a', hpBarColor: 'bg-green-600', baseHp: 240, attackIntervalMs: 7200, quote: 'ระวังหนาม!' },
+      { tier: 10, spriteId: 'scarab', name: 'ด้วงสคารับทอง', englishName: 'Golden Scarab', title: 'แมลงศักดิ์สิทธิ์', accentColor: '#0d9488', hpBarColor: 'bg-teal-600', baseHp: 255, attackIntervalMs: 7100, quote: 'วิ้ง!' },
+      { tier: 11, spriteId: 'sand_worm', name: 'หนอนทรายยักษ์', englishName: 'Sand Worm', title: 'อสูรใต้ผืนทราย', accentColor: '#b45309', hpBarColor: 'bg-amber-700', baseHp: 270, attackIntervalMs: 7000, quote: 'ครืดด!' }
+    ],
+    boss: { tier: 12, spriteId: 'pharaoh', name: 'ฟาโรห์ทองคำ', englishName: 'Golden Pharaoh', title: 'บอสใหญ่ด่าน 2', accentColor: '#eab308', hpBarColor: 'bg-amber-500', baseHp: 380, attackIntervalMs: 6500, quote: 'จงคุกเข่าต่อหน้าข้า!' }
+  },
+  // ด่าน 3 (ชั้น 21-30): ป่าเห็ดเรืองแสง
+  {
+    biomeId: 3,
+    monsters: [
+      { tier: 13, spriteId: 'shroom', name: 'เห็ดพิษยักษ์', englishName: 'Giant Shroom', title: 'อสูรป่าเห็ด', accentColor: '#ef4444', hpBarColor: 'bg-red-500', baseHp: 300, attackIntervalMs: 6900, quote: 'ปุ๋ง!' },
+      { tier: 14, spriteId: 'treant', name: 'ภูตไม้โบราณ', englishName: 'Forest Treant', title: 'ผู้เฝ้าป่าลึก', accentColor: '#15803d', hpBarColor: 'bg-emerald-700', baseHp: 320, attackIntervalMs: 6800, quote: 'รากไม้พันธนาการ!' },
+      { tier: 15, spriteId: 'orc', name: 'ออร์คนักรบ', englishName: 'Orc Berserker', title: 'ขุนศึกขวานยักษ์', accentColor: '#166534', hpBarColor: 'bg-green-700', baseHp: 340, attackIntervalMs: 6700, quote: 'ว๊ากก!' },
+      { tier: 16, spriteId: 'wisp_forest', name: 'วิญญาณหิ่งห้อย', englishName: 'Forest Wisp', title: 'ดวงไฟป่าลึก', accentColor: '#2dd4bf', hpBarColor: 'bg-teal-400', baseHp: 360, attackIntervalMs: 6600, quote: 'วูบวาบ!' },
+      { tier: 17, spriteId: 'stag_beetle', name: 'ด้วงกว่างมรกต', englishName: 'Emerald Beetle', title: 'ขุนพลเปลือกแข็ง', accentColor: '#10b981', hpBarColor: 'bg-emerald-600', baseHp: 380, attackIntervalMs: 6500, quote: 'แกร็ก!' }
+    ],
+    boss: { tier: 18, spriteId: 'forest_king', name: 'ราชันย์ป่ามรกต', englishName: 'Emerald King', title: 'บอสใหญ่ด่าน 3', accentColor: '#10b981', hpBarColor: 'bg-emerald-500', baseHp: 520, attackIntervalMs: 6100, quote: 'ผืนป่านี้เป็นของข้า!' }
+  },
+  // ด่าน 4 (ชั้น 31-40): หอคอยน้ำแข็ง
+  {
+    biomeId: 4,
+    monsters: [
+      { tier: 19, spriteId: 'slime_ice', name: 'สไลม์น้ำแข็ง', englishName: 'Ice Slime', title: 'ผลึกเยือกแข็ง', accentColor: '#38bdf8', hpBarColor: 'bg-sky-400', baseHp: 410, attackIntervalMs: 6400, quote: 'ติ๊งๆ...' },
+      { tier: 20, spriteId: 'penguin', name: 'เพนกวินนักรบ', englishName: 'Frost Penguin', title: 'ทหารหอกน้ำแข็ง', accentColor: '#0284c7', hpBarColor: 'bg-sky-600', baseHp: 430, attackIntervalMs: 6300, quote: 'แคว้ก!' },
+      { tier: 21, spriteId: 'yeti', name: 'เยติหิมะ', englishName: 'Frost Yeti', title: 'อสูรพายุหิมะ', accentColor: '#0ea5e9', hpBarColor: 'bg-sky-500', baseHp: 455, attackIntervalMs: 6200, quote: 'บรื๋อออ!' },
+      { tier: 22, spriteId: 'ice_golem', name: 'โกเล็มผลึกแก้ว', englishName: 'Crystal Golem', title: 'ป้อมปราการน้ำแข็ง', accentColor: '#06b6d4', hpBarColor: 'bg-cyan-500', baseHp: 480, attackIntervalMs: 6100, quote: 'กร๊อบ!' },
+      { tier: 23, spriteId: 'snow_owl', name: 'นกฮูกหิมะ', englishName: 'Snowy Owl', title: 'เงาสีขาวแห่งเหมันต์', accentColor: '#60a5fa', hpBarColor: 'bg-blue-400', baseHp: 505, attackIntervalMs: 6000, quote: 'ฮู่ว!' }
+    ],
+    boss: { tier: 24, spriteId: 'frost_dragon', name: 'มังกรเยือกแข็ง', englishName: 'Frost Dragon', title: 'บอสใหญ่ด่าน 4', accentColor: '#0284c7', hpBarColor: 'bg-sky-500', baseHp: 680, attackIntervalMs: 5600, quote: 'ลมหายใจเหมันต์!' }
+  },
+  // ด่าน 5 (ชั้น 41-50): ราตรีซากุระ
+  {
+    biomeId: 5,
+    monsters: [
+      { tier: 25, spriteId: 'ninja', name: 'นินจาเงา', englishName: 'Shadow Ninja', title: 'มือสังหารราตรี', accentColor: '#4f46e5', hpBarColor: 'bg-indigo-600', baseHp: 540, attackIntervalMs: 5900, quote: 'แวบ!' },
+      { tier: 26, spriteId: 'kitsune', name: 'จิ้งจอกเก้าหาง', englishName: 'Kitsune Fox', title: 'ภูตซากุระ', accentColor: '#f472b6', hpBarColor: 'bg-pink-500', baseHp: 565, attackIntervalMs: 5820, quote: 'คอนคอน!' },
+      { tier: 27, spriteId: 'samurai', name: 'ซามูไรวิญญาณ', englishName: 'Ronin Samurai', title: 'ดาบต้องสาป', accentColor: '#7c3aed', hpBarColor: 'bg-violet-600', baseHp: 590, attackIntervalMs: 5740, quote: 'จงรับคมดาบ!' },
+      { tier: 28, spriteId: 'lantern_yokai', name: 'โคมผีญี่ปุ่น', englishName: 'Chochin Yokai', title: 'ภูตโคมไฟราตรี', accentColor: '#f43f5e', hpBarColor: 'bg-rose-500', baseHp: 615, attackIntervalMs: 5660, quote: 'ฮิฮิ!' },
+      { tier: 29, spriteId: 'tengu', name: 'เท็งงุปีกดำ', englishName: 'Storm Tengu', title: 'จ้าวแห่งสายลม', accentColor: '#dc2626', hpBarColor: 'bg-red-600', baseHp: 640, attackIntervalMs: 5600, quote: 'พายุพัดโหม!' }
+    ],
+    boss: { tier: 30, spriteId: 'oni_shogun', name: 'โชกุนโอนิแดง', englishName: 'Oni Shogun', title: 'บอสใหญ่ด่าน 5', accentColor: '#e11d48', hpBarColor: 'bg-rose-600', baseHp: 860, attackIntervalMs: 5300, quote: 'ข้าคือจ้าวแห่งราตรี!' }
+  },
+  // ด่าน 6 (ชั้น 51-60): ป้อมศิลาอัสนี
+  {
+    biomeId: 6,
+    monsters: [
+      { tier: 31, spriteId: 'bat', name: 'ค้างคาวราตรี', englishName: 'Shadow Bat', title: 'ปีกแห่งพายุ', accentColor: '#7c3aed', hpBarColor: 'bg-violet-600', baseHp: 690, attackIntervalMs: 5600, quote: 'กี้ๆ!' },
+      { tier: 32, spriteId: 'skeleton', name: 'นักรบโครงกระดูก', englishName: 'Skeleton Knight', title: 'ทหารอมตะ', accentColor: '#64748b', hpBarColor: 'bg-slate-600', baseHp: 720, attackIntervalMs: 5520, quote: 'ก๊อกแก๊ก!' },
+      { tier: 33, spriteId: 'gargoyle', name: 'การ์กอยล์ศิลา', englishName: 'Stone Gargoyle', title: 'รูปปั้นมีชีวิต', accentColor: '#334155', hpBarColor: 'bg-slate-700', baseHp: 750, attackIntervalMs: 5440, quote: 'ครืน...' },
+      { tier: 34, spriteId: 'storm_elemental', name: 'ภูตสายฟ้า', englishName: 'Storm Elemental', title: 'ก้อนเมฆอัสนี', accentColor: '#eab308', hpBarColor: 'bg-yellow-500', baseHp: 780, attackIntervalMs: 5360, quote: 'เปรี้ยง!' },
+      { tier: 35, spriteId: 'mimic_chest', name: 'หีบสมบัติต้องสาป', englishName: 'Cursed Mimic', title: 'กับดักหอคอย', accentColor: '#b45309', hpBarColor: 'bg-amber-700', baseHp: 810, attackIntervalMs: 5300, quote: 'งับ!' }
+    ],
+    boss: { tier: 36, spriteId: 'thunder_knight', name: 'อัศวินสายฟ้า', englishName: 'Thunder Knight', title: 'บอสใหญ่ด่าน 6', accentColor: '#facc15', hpBarColor: 'bg-amber-500', baseHp: 1080, attackIntervalMs: 5000, quote: 'อัสนีบาตพิพากษา!' }
+  },
+  // ด่าน 7 (ชั้น 61-70): บึงมรกตพิษ
+  {
+    biomeId: 7,
+    monsters: [
+      { tier: 37, spriteId: 'toad', name: 'กบพิษยักษ์', englishName: 'Toxic Toad', title: 'เจ้าบึงกรด', accentColor: '#84cc16', hpBarColor: 'bg-lime-500', baseHp: 860, attackIntervalMs: 5300, quote: 'อ๊บ!' },
+      { tier: 38, spriteId: 'spider', name: 'แมงมุมบึงมืด', englishName: 'Swamp Spider', title: 'นักถักใยพิษ', accentColor: '#059669', hpBarColor: 'bg-emerald-600', baseHp: 895, attackIntervalMs: 5220, quote: 'ฟี้!' },
+      { tier: 39, spriteId: 'venom_beast', name: 'อสูรพิษไฮดรา', englishName: 'Venom Beast', title: 'สัตว์ร้ายบึงพิษ', accentColor: '#047857', hpBarColor: 'bg-emerald-700', baseHp: 930, attackIntervalMs: 5140, quote: 'ซู่ๆ...' },
+      { tier: 40, spriteId: 'carnivore_plant', name: 'ดอกไม้กินคน', englishName: 'Man-Eater Plant', title: 'บุปผาพิษร้าย', accentColor: '#db2777', hpBarColor: 'bg-pink-600', baseHp: 965, attackIntervalMs: 5070, quote: 'งั่ม!' },
+      { tier: 41, spriteId: 'swamp_croc', name: 'จระเข้บึงกรด', englishName: 'Acid Gator', title: 'เพชฌฆาตใต้น้ำ', accentColor: '#65a30d', hpBarColor: 'bg-lime-600', baseHp: 1000, attackIntervalMs: 5000, quote: 'กร๊อบ!' }
+    ],
+    boss: { tier: 42, spriteId: 'hydra_queen', name: 'ราชินีบึงกรด', englishName: 'Hydra Queen', title: 'บอสใหญ่ด่าน 7', accentColor: '#65a30d', hpBarColor: 'bg-lime-600', baseHp: 1320, attackIntervalMs: 4800, quote: 'พิษของข้าไร้ทางแก้!' }
+  },
+  // ด่าน 8 (ชั้น 71-80): วิหารอัสดง
+  {
+    biomeId: 8,
+    monsters: [
+      { tier: 43, spriteId: 'ghost', name: 'ภูตวิญญาณ', englishName: 'Phantom Ghost', title: 'เงาแห่งวิหาร', accentColor: '#a78bfa', hpBarColor: 'bg-violet-500', baseHp: 1060, attackIntervalMs: 5100, quote: 'แบร่!' },
+      { tier: 44, spriteId: 'wizard', name: 'จอมเวทมืด', englishName: 'Dark Wizard', title: 'พ่อมดต้องห้าม', accentColor: '#6366f1', hpBarColor: 'bg-indigo-600', baseHp: 1100, attackIntervalMs: 5040, quote: 'จงรับมนต์ดำ!' },
+      { tier: 45, spriteId: 'sun_owl', name: 'นกฮูกสุริยะ', englishName: 'Sun Owl', title: 'ผู้เฝ้ายามอัสดง', accentColor: '#f59e0b', hpBarColor: 'bg-amber-500', baseHp: 1140, attackIntervalMs: 4980, quote: 'ฮูก!' },
+      { tier: 46, spriteId: 'cursed_eye', name: 'ดวงตาต้องคำสาป', englishName: 'Cursed Eye', title: 'ผู้เฝ้ามองวิหาร', accentColor: '#9333ea', hpBarColor: 'bg-purple-600', baseHp: 1180, attackIntervalMs: 4910, quote: 'ข้าเห็นเจ้า!' },
+      { tier: 47, spriteId: 'sphinx_cat', name: 'สฟิงซ์สุริยะ', englishName: 'Solar Sphinx', title: 'ผู้พิทักษ์ปริศนา', accentColor: '#d97706', hpBarColor: 'bg-amber-600', baseHp: 1225, attackIntervalMs: 4850, quote: 'จงไขปริศนา!' }
+    ],
+    boss: { tier: 48, spriteId: 'anubis', name: 'เทพอนูบิส', englishName: 'Anubis Lord', title: 'บอสใหญ่ด่าน 8', accentColor: '#a21caf', hpBarColor: 'bg-fuchsia-700', baseHp: 1600, attackIntervalMs: 4650, quote: 'ชั่งน้ำหนักจิตวิญญาณเจ้า!' }
+  },
+  // ด่าน 9 (ชั้น 81-90): ภูเขาไฟลาวา
+  {
+    biomeId: 9,
+    monsters: [
+      { tier: 49, spriteId: 'magma_imp', name: 'อิมพ์ภูเขาไฟ', englishName: 'Magma Imp', title: 'ปีศาจลาวา', accentColor: '#f97316', hpBarColor: 'bg-orange-500', baseHp: 1300, attackIntervalMs: 4900, quote: 'ร้อนแรงนัก!' },
+      { tier: 50, spriteId: 'hellhound', name: 'หมาป่าเพลิง', englishName: 'Hellhound', title: 'อสูรเขี้ยวไฟ', accentColor: '#dc2626', hpBarColor: 'bg-red-600', baseHp: 1350, attackIntervalMs: 4850, quote: 'กรรซ์!' },
+      { tier: 51, spriteId: 'lava_golem', name: 'โกเล็มลาวา', englishName: 'Lava Golem', title: 'หินหลอมละลาย', accentColor: '#b91c1c', hpBarColor: 'bg-red-700', baseHp: 1400, attackIntervalMs: 4800, quote: 'ปะทุ!' },
+      { tier: 52, spriteId: 'fire_phoenix', name: 'นกฟีนิกซ์เพลิง', englishName: 'Ember Phoenix', title: 'วิหคแห่งเปลวไฟ', accentColor: '#f59e0b', hpBarColor: 'bg-amber-500', baseHp: 1450, attackIntervalMs: 4750, quote: 'กริ๊วว!' },
+      { tier: 53, spriteId: 'obsidian_knight', name: 'อัศวินออบซิเดียน', englishName: 'Obsidian Knight', title: 'เกราะหินภูเขาไฟ', accentColor: '#ea580c', hpBarColor: 'bg-orange-600', baseHp: 1510, attackIntervalMs: 4700, quote: 'จงมอดไหม้!' }
+    ],
+    boss: { tier: 54, spriteId: 'crimson_dragon', name: 'ราชามังกรเพลิง', englishName: 'Crimson Dragon', title: 'บอสใหญ่ด่าน 9', accentColor: '#e11d48', hpBarColor: 'bg-rose-600', baseHp: 1950, attackIntervalMs: 4500, quote: 'คำรามแห่งเปลวเพลิง!' }
+  },
+  // ด่าน 10 (ชั้น 91-100): ทะเลโจรสลัด
+  {
+    biomeId: 10,
+    monsters: [
+      { tier: 55, spriteId: 'crab', name: 'ปูยักษ์ก้ามเหล็ก', englishName: 'Iron Crab', title: 'เจ้าชายหาด', accentColor: '#ef4444', hpBarColor: 'bg-red-500', baseHp: 1600, attackIntervalMs: 4800, quote: 'แกร๊บ!' },
+      { tier: 56, spriteId: 'shark', name: 'ฉลามนักรบ', englishName: 'Shark Raider', title: 'นักล่าคลื่นยักษ์', accentColor: '#0284c7', hpBarColor: 'bg-sky-600', baseHp: 1660, attackIntervalMs: 4750, quote: 'งับ!' },
+      { tier: 57, spriteId: 'pirate', name: 'กัปตันโครงกระดูก', englishName: 'Pirate Captain', title: 'โจรสลัดท้องทะเล', accentColor: '#0891b2', hpBarColor: 'bg-cyan-600', baseHp: 1720, attackIntervalMs: 4700, quote: 'ยาร์!' },
+      { tier: 58, spriteId: 'jellyfish', name: 'แมงกะพรุนไฟฟ้า', englishName: 'Shock Jelly', title: 'อสูรใต้คลื่น', accentColor: '#e879f9', hpBarColor: 'bg-fuchsia-500', baseHp: 1780, attackIntervalMs: 4650, quote: 'เปรี๊ยะ!' },
+      { tier: 59, spriteId: 'pufferfish', name: 'ปลาปักเป้าหนาม', englishName: 'Spike Puffer', title: 'ลูกบอลหนามทะเล', accentColor: '#f59e0b', hpBarColor: 'bg-amber-500', baseHp: 1850, attackIntervalMs: 4600, quote: 'ปุ๊บ!' }
+    ],
+    boss: { tier: 60, spriteId: 'kraken', name: 'คราเคนเจ้าสมุทร', englishName: 'Kraken Lord', title: 'บอสใหญ่ด่าน 10', accentColor: '#0e7490', hpBarColor: 'bg-cyan-700', baseHp: 2400, attackIntervalMs: 4400, quote: 'คลื่นยักษ์กลืนกิน!' }
+  },
+  // ด่าน 11 (ชั้น 101-110): มหานครไซเบอร์
+  {
+    biomeId: 11,
+    monsters: [
+      { tier: 61, spriteId: 'drone', name: 'โดรนเลเซอร์', englishName: 'Laser Drone', title: 'หน่วยลาดตระเวน', accentColor: '#22d3ee', hpBarColor: 'bg-cyan-400', baseHp: 1980, attackIntervalMs: 4650, quote: 'สแกนเป้าหมาย!' },
+      { tier: 62, spriteId: 'cyber_mech', name: 'หุ่นรบไซเบอร์', englishName: 'Cyber Mech', title: 'จักรกลนีออน', accentColor: '#06b6d4', hpBarColor: 'bg-cyan-500', baseHp: 2050, attackIntervalMs: 4600, quote: 'บี๊บ บูป!' },
+      { tier: 63, spriteId: 'neon_virus', name: 'ไวรัสนีออน', englishName: 'Neon Virus', title: 'บั๊กทำลายระบบ', accentColor: '#ec4899', hpBarColor: 'bg-pink-500', baseHp: 2120, attackIntervalMs: 4550, quote: 'ERROR 404!' },
+      { tier: 64, spriteId: 'holo_cat', name: 'แมวโฮโลแกรม', englishName: 'Holo Cat', title: 'แฮกเกอร์นีออน', accentColor: '#38bdf8', hpBarColor: 'bg-sky-400', baseHp: 2190, attackIntervalMs: 4500, quote: 'เมี้ยว.exe!' },
+      { tier: 65, spriteId: 'turret_bot', name: 'ป้อมปืนอัตโนมัติ', englishName: 'Laser Turret', title: 'ปราการเหล็กไซเบอร์', accentColor: '#f43f5e', hpBarColor: 'bg-rose-500', baseHp: 2270, attackIntervalMs: 4450, quote: 'ล็อกเป้าแล้ว!' }
+    ],
+    boss: { tier: 66, spriteId: 'mecha_dragon', name: 'มังกรจักรกล AI', englishName: 'Mecha Dragon', title: 'บอสใหญ่ด่าน 11', accentColor: '#ec4899', hpBarColor: 'bg-pink-600', baseHp: 2900, attackIntervalMs: 4300, quote: 'โอเวอร์โหลดระบบ!' }
+  },
+  // ด่าน 12 (ชั้น 111-120): จักรวาล RGB
+  {
+    biomeId: 12,
+    monsters: [
+      { tier: 67, spriteId: 'alien', name: 'เอเลี่ยนอวกาศ', englishName: 'Star Alien', title: 'ผู้มาเยือนต่างดาว', accentColor: '#22c55e', hpBarColor: 'bg-green-500', baseHp: 2420, attackIntervalMs: 4500, quote: 'บี๊บๆ!' },
+      { tier: 68, spriteId: 'nebula_knight', name: 'อัศวินเนบิวลา', englishName: 'Nebula Knight', title: 'องครักษ์กาแล็กซี', accentColor: '#8b5cf6', hpBarColor: 'bg-violet-500', baseHp: 2510, attackIntervalMs: 4450, quote: 'ดาบแห่งดวงดาว!' },
+      { tier: 69, spriteId: 'astral_golem', name: 'โกเล็มดวงดาว', englishName: 'Astral Golem', title: 'ผู้พิทักษ์จักรวาล', accentColor: '#6366f1', hpBarColor: 'bg-indigo-500', baseHp: 2600, attackIntervalMs: 4400, quote: 'พลังคอสมิก!' },
+      { tier: 70, spriteId: 'ufo_saucer', name: 'จานบินต่างดาว', englishName: 'Cosmic UFO', title: 'ยานแม่ลาดตระเวน', accentColor: '#2dd4bf', hpBarColor: 'bg-teal-400', baseHp: 2690, attackIntervalMs: 4350, quote: 'วี้วหวี่ว!' },
+      { tier: 71, spriteId: 'star_slime', name: 'สไลม์กาแล็กซี', englishName: 'Galaxy Slime', title: 'มวลสารแห่งดวงดาว', accentColor: '#a855f7', hpBarColor: 'bg-purple-500', baseHp: 2790, attackIntervalMs: 4300, quote: 'วิบวับ...' }
+    ],
+    boss: { tier: 72, spriteId: 'cosmic_overlord', name: 'จอมมารจักรวาล', englishName: 'Cosmic Overlord', title: 'บอสใหญ่ด่าน 12', accentColor: '#9333ea', hpBarColor: 'bg-purple-600', baseHp: 3600, attackIntervalMs: 4150, quote: 'จงสยบต่อข้า!' }
+  }
+];
+
+export const BOSS_ROSTER: BossConfig[] = BIOME_ROSTERS.flatMap((b) => [...b.monsters, b.boss]);
+
+export function getBossForFloor(
+  floor: number,
+  difficulty: 'normal' | 'hard'
+): BossConfig & {
+  maxHp: number;
+  floor: number;
+  cycle: number;
+  stageNumber: number;
+  isStageBoss: boolean;
+  isEndless: boolean;
+  endlessFloor: number;
+} {
+  const safeFloor = Math.max(1, floor);
+  const stageIndex = Math.floor((safeFloor - 1) / 10); // 0 for F1-10, 1 for F11-20, ...
+  const stageNumber = stageIndex + 1; // 1..12 normal, 13+ endless
+  const floorInStage = ((safeFloor - 1) % 10) + 1; // 1..10
+  const isStageBoss = floorInStage === 10;
+  const isEndless = safeFloor > 120;
+  const endlessFloor = isEndless ? safeFloor - 120 : 0;
+
+  const biomeRoster = BIOME_ROSTERS[stageIndex % BIOME_ROSTERS.length];
+  const cycle = Math.floor(stageIndex / BIOME_ROSTERS.length); // increments every 120 floors
+
+  // Within floors 1..9 of a biome, cycle cleanly through the biome's 5 unique monsters!
+  const base = isStageBoss
+    ? biomeRoster.boss
+    : biomeRoster.monsters[(floorInStage - 1) % biomeRoster.monsters.length];
+
+  const diffHpMul = difficulty === 'hard' ? 1.25 : 1.0;
+  const diffSpeedMul = difficulty === 'hard' ? 0.85 : 1.0;
+
+  let maxHp: number;
+  let attackIntervalMs: number;
+
+  if (isEndless) {
+    // Endless Mode (Floor 121+): continues seamlessly above Stage 12 and scales infinitely!
+    const endlessAnchorHp = isStageBoss ? 4800 : 3300;
+    const endlessScale = Math.pow(1.045, endlessFloor);
+    maxHp = Math.round(endlessAnchorHp * endlessScale * diffHpMul);
+    const endlessBaseMs = Math.max(2700, 4050 - endlessFloor * 14);
+    attackIntervalMs = Math.max(2400, Math.round(endlessBaseMs * diffSpeedMul));
+  } else {
+    const floorStepMul = isStageBoss ? 1.0 : 1 + (floorInStage - 1) * 0.04;
+    maxHp = Math.round(base.baseHp * floorStepMul * diffHpMul);
+    attackIntervalMs = Math.max(3000, Math.round(base.attackIntervalMs * diffSpeedMul));
+  }
+
+  return {
+    ...base,
+    name: isEndless ? `${base.name} ∞${cycle}` : base.name,
+    englishName: isEndless ? `${base.englishName} ∞${cycle}` : base.englishName,
+    maxHp,
+    attackIntervalMs,
+    floor: safeFloor,
+    cycle,
+    stageNumber,
+    isStageBoss,
+    isEndless,
+    endlessFloor
+  };
+}
+
+export interface UpgradeBuff {
+  id: string;
+  name: string;
+  description: string;
+  badge: string;
+  accent: string;
+}
+
+export const UPGRADE_POOL: UpgradeBuff[] = [
+  {
+    id: 'blade_fury',
+    name: 'คมดาบความเร็ว',
+    description: 'เพิ่มดาเมจพื้นฐานทุกคำ +25%',
+    badge: 'ATK +25%',
+    accent: 'text-rose-600'
+  },
+  {
+    id: 'crit_master',
+    name: 'สายตาเหยี่ยว',
+    description: 'โอกาสคริติคอล +18% และคริแรงขึ้น',
+    badge: 'CRIT +18%',
+    accent: 'text-amber-600'
+  },
+  {
+    id: 'aegis_shield',
+    name: 'เกราะศิลา',
+    description: 'รับโล่ป้องกัน +1 ทันที (กันดาเมจบอส 1 ครั้ง)',
+    badge: 'SHIELD +1',
+    accent: 'text-[#5cb5db]'
+  },
+  {
+    id: 'frost_slow',
+    name: 'คำสาปน้ำแข็ง',
+    description: 'บอสชาร์จโจมตีช้าลง 18% ถาวร',
+    badge: 'SLOW 18%',
+    accent: 'text-sky-600'
+  },
+  {
+    id: 'vitality',
+    name: 'ฟื้นฟูพลังชีวิต',
+    description: 'เพิ่มพลังชีวิตสูงสุด +1 และฟื้นคืน +2 หัวใจ',
+    badge: 'HEAL +2',
+    accent: 'text-emerald-600'
+  },
+  {
+    id: 'combo_surge',
+    name: 'คอมโบคลั่ง',
+    description: 'ตัวคูณคอมโบแรงขึ้น +35% และได้เกราะกันพิมพ์ผิด +1 ต่อชั้น',
+    badge: 'COMBO+',
+    accent: 'text-orange-600'
+  },
+  {
+    id: 'golden_stun',
+    name: 'ระเบิดคำทอง',
+    description: 'โอกาสเจอคำทอง +15% และผลักเกจบอสย้อนกลับแรงขึ้นเป็น 50%',
+    badge: 'STUN 50%',
+    accent: 'text-yellow-600'
+  }
+];
+
+export function pickThreeUpgrades(): UpgradeBuff[] {
+  const shuffled = [...UPGRADE_POOL].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, 3);
+}
+
+// จัดลำดับการพิมพ์ภาษาไทยมาตรฐาน (วรรณยุกต์ก่อน ำ)
+export function toTypingOrder(text: string): string {
+  return text.replace(/(\u0E33)([\u0E48-\u0E4B])/g, '$2$1');
+}
+
+export interface BattleWord {
+  word: string;
+  isGolden: boolean;
+}
+
+export function pickBattleWord(
+  floor: number,
+  language: 'thai' | 'english',
+  goldenChance: number,
+  excludeWords: string[] = [],
+  focusKey?: string,
+  wordLengthMode: WordLengthMode = 'normal'
+): BattleWord {
+  const pool = language === 'thai' ? MONKEYTYPE_THAI_WORDS : MONKEYTYPE_ENGLISH_WORDS;
+
+  // ปรับช่วงความยาวคำตามสายอาชีพ (นักธนูคำสั้น, นักฆ่าสั้น-กลาง, อัศวินกลาง, นักดาบ/นักเวทคำยาว)
+  const maxPoolIdx =
+    floor <= 2 ? Math.min(550, pool.length) : floor <= 5 ? Math.min(1100, pool.length) : Math.min(1900, pool.length);
+
+  let minLen = floor <= 2 ? 2 : floor <= 5 ? 3 : 4;
+  let maxLen = floor <= 2 ? 6 : floor <= 5 ? 8 : 10;
+
+  if (wordLengthMode === 'short') {
+    minLen = 2;
+    maxLen = floor <= 3 ? 4 : 5;
+  } else if (wordLengthMode === 'fast') {
+    minLen = 2;
+    maxLen = floor <= 3 ? 5 : 6;
+  } else if (wordLengthMode === 'long') {
+    minLen = floor <= 2 ? 5 : 6;
+    maxLen = 13;
+  }
+
+  const normalizedFocus = focusKey && focusKey.length === 1 ? focusKey.toLowerCase() : '';
+  let chosen = '';
+
+  if (normalizedFocus) {
+    const startsWithMatches: string[] = [];
+    const containsMatches: string[] = [];
+
+    for (let i = 0; i < pool.length; i++) {
+      const candidate = pool[i];
+      if (!candidate) continue;
+      const len = candidate.length;
+      if (len < minLen || len > maxLen || excludeWords.includes(candidate)) continue;
+      const lower = candidate.toLowerCase();
+      if (lower.startsWith(normalizedFocus)) {
+        startsWithMatches.push(candidate);
+      } else if (lower.includes(normalizedFocus)) {
+        containsMatches.push(candidate);
+      }
+    }
+
+    if (startsWithMatches.length > 0 && (Math.random() < 0.7 || containsMatches.length === 0)) {
+      chosen = startsWithMatches[Math.floor(Math.random() * startsWithMatches.length)];
+    } else if (containsMatches.length > 0) {
+      chosen = containsMatches[Math.floor(Math.random() * containsMatches.length)];
+    }
+  }
+
+  if (!chosen) {
+    // Search within the preferred length range across the active pool
+    const searchLimit = wordLengthMode === 'long' ? pool.length : maxPoolIdx;
+    for (let attempt = 0; attempt < 45; attempt++) {
+      const candidate = pool[Math.floor(Math.random() * searchLimit)];
+      if (!candidate) continue;
+      const len = candidate.length;
+      if (len >= minLen && len <= maxLen && !excludeWords.includes(candidate)) {
+        chosen = candidate;
+        break;
+      }
+    }
+  }
+
+  if (!chosen) {
+    chosen = pool[Math.floor(Math.random() * Math.min(200, pool.length))] || (language === 'thai' ? 'พิมพ์' : 'type');
+  }
+
+  const normalized = language === 'thai' ? toTypingOrder(chosen) : chosen.toLowerCase();
+  return {
+    word: normalized,
+    isGolden: Math.random() < goldenChance
+  };
+}
+
+// ==========================================
+// 🔊 Lightweight Web Audio RPG SFX (Zero asset latency!)
+// ==========================================
+let sharedAudioCtx: AudioContext | null = null;
+function getAudioCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedAudioCtx) {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    if (Ctx) sharedAudioCtx = new Ctx();
+  }
+  if (sharedAudioCtx?.state === 'suspended') {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+export function playRpgSfx(type: 'hit' | 'crit' | 'boss_attack' | 'shield_block' | 'victory' | 'defeat' | 'error') {
+  try {
+    const ctx = getAudioCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (type === 'hit') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(180, now + 0.09);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } else if (type === 'crit') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(680, now);
+      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(320, now + 0.22);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.24);
+    } else if (type === 'boss_attack') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.28);
+      gain.gain.setValueAtTime(0.24, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    } else if (type === 'shield_block') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.15);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (type === 'error') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(120, now + 0.08);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else if (type === 'victory') {
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(freq, now + idx * 0.08);
+        g.gain.setValueAtTime(0.15, now + idx * 0.08);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.08 + 0.25);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(now + idx * 0.08);
+        o.stop(now + idx * 0.08 + 0.26);
+      });
+    } else if (type === 'defeat') {
+      const notes = [330, 293.66, 246.94, 196];
+      notes.forEach((freq, idx) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(freq, now + idx * 0.12);
+        g.gain.setValueAtTime(0.12, now + idx * 0.12);
+        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.28);
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(now + idx * 0.12);
+        o.stop(now + idx * 0.12 + 0.3);
+      });
+    }
+  } catch {
+    // ignore audio errors
+  }
+}

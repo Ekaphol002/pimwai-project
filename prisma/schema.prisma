@@ -90,6 +90,7 @@ model User {
   reportsSent     Report[] @relation("ReporterUser")
   farmSessions    FarmSession[]
   codeSnippets    CodeSnippet[]
+  bossTowerScore  BossTowerScore?
 
   @@index([email])
 }
@@ -224,4 +225,20 @@ model CodeSnippet {
   updatedAt DateTime @updatedAt
 
   @@index([userId])
+}
+
+// =========================================================
+// 🏰 หอคอยปราบบอส (Boss Tower Leaderboard — Best Floor)
+// =========================================================
+model BossTowerScore {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bestFloor  Int      @default(1)
+  heroClass  String   @default("knight")
+  bestWpm    Int      @default(0)
+  difficulty String   @default("normal")
+  updatedAt  DateTime @updatedAt
+
+  @@index([bestFloor(sort: Desc), bestWpm(sort: Desc)])
 }

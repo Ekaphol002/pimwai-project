@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback, useMemo, memo } from 'react';
+import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import {
     Volume2,
@@ -501,13 +502,16 @@ const MemoCodeWord = memo(function MemoCodeWord({
 export default function CodeTypingPage() {
     const { data: session } = useSession();
 
-    // Snippets state
-    const [snippets, setSnippets] = useState<CodeSnippet[]>(PRESET_SNIPPETS);
-    const [selectedSnippetId, setSelectedSnippetId] = useState<string>(PRESET_SNIPPETS[0].id);
+    // Snippets state (เริ่มว่างจนกว่าจะอ่าน localStorage เสร็จ เพื่อไม่ให้โค้ดเริ่มต้นที่ลบไปแล้วแวบขึ้นมาตอนโหลด)
+    const [snippets, setSnippets] = useState<CodeSnippet[]>([]);
+    const [isSnippetsLoaded, setIsSnippetsLoaded] = useState(false);
+    const [deletedPresetIds, setDeletedPresetIds] = useState<string[]>([]);
+    const [selectedSnippetId, setSelectedSnippetId] = useState<string>('');
     const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
     const [editingSnippetId, setEditingSnippetId] = useState<string | null>(null);
     const [isSavingToServer, setIsSavingToServer] = useState(false);
     const [isSyncingProgress, setIsSyncingProgress] = useState(false);
+    const [isSeoExpanded, setIsSeoExpanded] = useState(false);
 
     // Contrast Level for Target Follow Text (ความเข้มตัวพิมพ์ตาม)
     const [contrastLevel, setContrastLevel] = useState<ContrastLevel>('medium');
@@ -662,59 +666,25 @@ export default function CodeTypingPage() {
         }
     }, [session?.user?.email]);
 
-    const syncProgressToServer = useCallback(async (forceSync = false) => {
-        if (!session?.user?.email) return;
-        if (isSyncingRef.current && !forceSync) return;
-        if (!isDirtyProgressRef.current && unsyncedSecondsRef.current <= 0 && !forceSync) return;
-
-        isSyncingRef.current = true;
-        setIsSyncingProgress(true);
-
-        const addedSec = unsyncedSecondsRef.current;
-        unsyncedSecondsRef.current = 0;
-        isDirtyProgressRef.current = false;
-
+    // ความคืบหน้าการพิมพ์เก็บไว้ใน LocalStorage เท่านั้น (ไม่ยิง /api/code/progress)
+    const syncProgressToServer = useCallback(async (_forceSync = false) => {
+        saveProgressToLocalStorage(
+            selectedSnippetIdRef.current,
+            activeWordIdxRef.current,
+            inputBufferRef.current,
+            typedWordsHistoryRef.current
+        );
         try {
-            const res = await fetch('/api/code/progress', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    selectedSnippetId: selectedSnippetIdRef.current,
-                    activeWordIdx: activeWordIdxRef.current,
-                    inputBuffer: inputBufferRef.current,
-                    typedWordsHistory: typedWordsHistoryRef.current,
-                    todayTimeSeconds: todayCodeTimeSecondsRef.current,
-                    addedSeconds: addedSec
-                })
-            });
-
-            if (res.ok) {
-                const data = await res.json();
-                if (data.success && typeof data.todayTimeSeconds === 'number') {
-                    const mergedTime = Math.max(todayCodeTimeSecondsRef.current, data.todayTimeSeconds);
-                    setTodayCodeTimeSeconds(mergedTime);
-                    todayCodeTimeSecondsRef.current = mergedTime;
-                    try {
-                        const timeKey = getTodayTimeStorageKey(session?.user?.email);
-                        localStorage.setItem(timeKey, String(mergedTime));
-                    } catch {
-                        // ignore
-                    }
-                }
-            } else {
-                unsyncedSecondsRef.current += addedSec;
-                isDirtyProgressRef.current = true;
-            }
+            const timeKey = getTodayTimeStorageKey(session?.user?.email);
+            localStorage.setItem(timeKey, String(todayCodeTimeSecondsRef.current));
         } catch {
-            unsyncedSecondsRef.current += addedSec;
-            isDirtyProgressRef.current = true;
-        } finally {
-            isSyncingRef.current = false;
-            setIsSyncingProgress(false);
+            // ignore
         }
-    }, [session?.user?.email]);
+        isDirtyProgressRef.current = false;
+        unsyncedSecondsRef.current = 0;
+    }, [session?.user?.email, saveProgressToLocalStorage]);
 
-    // โหลด Snippets + เวลาวันนี้ + ตำแหน่งโค้ดล่าสุดที่พิมพ์ค้างไว้ในรหัสบัญชี
+    // โหลด Custom Snippets จากรหัสบัญชี (DB) + รายการโค้ดเริ่มต้นที่ถูกลบ + ตำแหน่งพิมพ์ล่าสุดจาก LocalStorage
     useEffect(() => {
         let isMounted = true;
 
@@ -722,22 +692,33 @@ export default function CodeTypingPage() {
             try {
                 const email = session?.user?.email;
 
-                // 1. โหลดเวลาวันนี้จาก LocalStorage ก่อนเพื่อให้แสดงผลทันใจ
-                let localTodaySec = 0;
+                // 1. โหลดเวลาวันนี้จาก LocalStorage
                 const timeKey = getTodayTimeStorageKey(email);
                 const savedTime = localStorage.getItem(timeKey);
                 if (savedTime) {
                     const parsedTime = parseInt(savedTime, 10);
-                    if (!isNaN(parsedTime) && parsedTime > 0) {
-                        localTodaySec = parsedTime;
-                        if (isMounted) {
-                            setTodayCodeTimeSeconds(localTodaySec);
-                            todayCodeTimeSecondsRef.current = localTodaySec;
-                        }
+                    if (!isNaN(parsedTime) && parsedTime > 0 && isMounted) {
+                        setTodayCodeTimeSeconds(parsedTime);
+                        todayCodeTimeSecondsRef.current = parsedTime;
                     }
                 }
 
-                // 2. โหลด Custom Snippets จาก LocalStorage
+                // 2. โหลดรายการโค้ดเริ่มต้นที่ผู้ใช้ลบไปแล้วจาก LocalStorage
+                const deletedPresetsKey = `pimwai_code_deleted_presets_${email || 'guest'}`;
+                let loadedDeletedPresets: string[] = [];
+                try {
+                    const rawDeleted = localStorage.getItem(deletedPresetsKey);
+                    if (rawDeleted) {
+                        const parsed = JSON.parse(rawDeleted);
+                        if (Array.isArray(parsed)) loadedDeletedPresets = parsed;
+                    }
+                } catch {
+                    loadedDeletedPresets = [];
+                }
+                if (isMounted) setDeletedPresetIds(loadedDeletedPresets);
+                const activePresets = PRESET_SNIPPETS.filter(p => !loadedDeletedPresets.includes(p.id));
+
+                // 3. โหลด Custom Snippets จาก LocalStorage ก่อน
                 const storageKey = getCodeStorageKey(email);
                 let localCustom: CodeSnippet[] = [];
                 let savedSnippets = localStorage.getItem(storageKey);
@@ -751,27 +732,21 @@ export default function CodeTypingPage() {
                     }
                 }
 
-                let allAvailableSnippets = [...PRESET_SNIPPETS, ...localCustom];
+                let allAvailableSnippets = [...activePresets, ...localCustom];
 
-                // 3. โหลดความคืบหน้าล่าสุดจาก LocalStorage
-                let localProgress: any = null;
-                const progressKey = getProgressStorageKey(email);
-                const savedProgressStr = localStorage.getItem(progressKey);
-                if (savedProgressStr) {
-                    try {
-                        localProgress = JSON.parse(savedProgressStr);
-                    } catch {
-                        localProgress = null;
+                // แสดงผลจาก LocalStorage ทันทีโดยไม่รอ Network (ไม่มีการแวบโค้ดที่ลบไปแล้ว)
+                if (isMounted) {
+                    setSnippets(allAvailableSnippets);
+                    if (allAvailableSnippets.length > 0 && !selectedSnippetIdRef.current) {
+                        setSelectedSnippetId(allAvailableSnippets[0].id);
+                        selectedSnippetIdRef.current = allAvailableSnippets[0].id;
                     }
+                    setIsSnippetsLoaded(true);
                 }
 
-                // 4. ถ้าล็อกอินแล้ว ดึงทั้ง Snippets และ Progress (เวลาวันนี้ + พิมพ์ถึงตรงไหน) จากฐานข้อมูลในรหัส
+                // 4. ถ้าล็อกอินแล้ว ดึง Custom Snippets ที่เก็บไว้ในรหัสบัญชีจาก Database มาซิงก์เพิ่ม
                 if (email) {
-                    const [snippetsRes, progressRes] = await Promise.all([
-                        fetch('/api/code/snippets').catch(() => null),
-                        fetch('/api/code/progress').catch(() => null)
-                    ]);
-
+                    const snippetsRes = await fetch('/api/code/snippets').catch(() => null);
                     if (snippetsRes && snippetsRes.ok) {
                         const sData = await snippetsRes.json();
                         if (sData.success && Array.isArray(sData.snippets)) {
@@ -784,7 +759,7 @@ export default function CodeTypingPage() {
                                     combined.push(loc);
                                 }
                             }
-                            allAvailableSnippets = [...PRESET_SNIPPETS, ...combined];
+                            allAvailableSnippets = [...activePresets, ...combined];
                             try {
                                 localStorage.setItem(storageKey, JSON.stringify(combined));
                             } catch {
@@ -792,98 +767,48 @@ export default function CodeTypingPage() {
                             }
                         }
                     }
+                }
 
-                    if (isMounted) {
-                        setSnippets(allAvailableSnippets);
-                    }
+                if (isMounted) {
+                    setSnippets(allAvailableSnippets);
+                }
 
-                    if (progressRes && progressRes.ok) {
-                        const pData = await progressRes.json();
-                        if (pData.success) {
-                            const serverTodaySec = Number(pData.todayTimeSeconds) || 0;
-                            const bestTodaySec = Math.max(localTodaySec, serverTodaySec);
-                            if (isMounted) {
-                                setTodayCodeTimeSeconds(bestTodaySec);
-                                todayCodeTimeSecondsRef.current = bestTodaySec;
-                                try {
-                                    localStorage.setItem(timeKey, String(bestTodaySec));
-                                } catch {
-                                    // ignore
-                                }
-                            }
-
-                            // ถ้าเวลาในเครื่องมากกว่าบนเซิร์ฟเวอร์ ให้ซิงค์ขึ้นเซิร์ฟเวอร์ด้วย
-                            if (localTodaySec > serverTodaySec) {
-                                isDirtyProgressRef.current = true;
-                            }
-
-                            // เลือกความคืบหน้าที่ใหม่กว่าระหว่างเครื่องกับรหัสบัญชีบนเซิร์ฟเวอร์
-                            const serverProg = pData.progress;
-                            let targetProg = serverProg;
-                            if (localProgress && serverProg) {
-                                const localTime = localProgress.updatedAt ? new Date(localProgress.updatedAt).getTime() : 0;
-                                const serverTime = serverProg.updatedAt ? new Date(serverProg.updatedAt).getTime() : 0;
-                                if (localTime > serverTime) {
-                                    targetProg = localProgress;
-                                    isDirtyProgressRef.current = true;
-                                }
-                            } else if (localProgress && !serverProg) {
-                                targetProg = localProgress;
-                                isDirtyProgressRef.current = true;
-                            }
-
-                            if (targetProg && isMounted && !hasRestoredInitialProgressRef.current) {
-                                hasRestoredInitialProgressRef.current = true;
-                                const validSnippet = allAvailableSnippets.find(s => s.id === targetProg.selectedSnippetId) || allAvailableSnippets[0];
-                                const { allTokens: tokensForSnippet } = parseCodeIntoLines(validSnippet.code);
-                                const safeIdx = Math.min(
-                                    Math.max(0, Number(targetProg.activeWordIdx) || 0),
-                                    Math.max(0, tokensForSnippet.length - 1)
-                                );
-
-                                setSelectedSnippetId(validSnippet.id);
-                                selectedSnippetIdRef.current = validSnippet.id;
-                                setActiveWordIdx(safeIdx);
-                                activeWordIdxRef.current = safeIdx;
-                                setInputBuffer(targetProg.inputBuffer || '');
-                                inputBufferRef.current = targetProg.inputBuffer || '';
-                                setTypedWordsHistory(targetProg.typedWordsHistory || {});
-                                typedWordsHistoryRef.current = targetProg.typedWordsHistory || {};
-
-                                saveProgressToLocalStorage(
-                                    validSnippet.id,
-                                    safeIdx,
-                                    targetProg.inputBuffer || '',
-                                    targetProg.typedWordsHistory || {}
-                                );
-                                return;
-                            }
-                        }
-                    }
-                } else {
-                    if (isMounted) {
-                        setSnippets(allAvailableSnippets);
+                // 5. กู้คืนตำแหน่งพิมพ์ล่าสุดจาก LocalStorage เท่านั้น
+                let localProgress: any = null;
+                const progressKey = getProgressStorageKey(email);
+                const savedProgressStr = localStorage.getItem(progressKey);
+                if (savedProgressStr) {
+                    try {
+                        localProgress = JSON.parse(savedProgressStr);
+                    } catch {
+                        localProgress = null;
                     }
                 }
 
-                // Fallback: กู้คืนตำแหน่งพิมพ์ล่าสุดจาก LocalStorage (กรณีไม่ได้ล็อกอิน หรือยังไม่มีบนเซิร์ฟเวอร์)
-                if (localProgress && isMounted && !hasRestoredInitialProgressRef.current) {
+                if (allAvailableSnippets.length > 0 && isMounted && !hasRestoredInitialProgressRef.current) {
                     hasRestoredInitialProgressRef.current = true;
-                    const validSnippet = allAvailableSnippets.find(s => s.id === localProgress.selectedSnippetId) || allAvailableSnippets[0];
-                    const { allTokens: tokensForSnippet } = parseCodeIntoLines(validSnippet.code);
-                    const safeIdx = Math.min(
-                        Math.max(0, Number(localProgress.activeWordIdx) || 0),
-                        Math.max(0, tokensForSnippet.length - 1)
-                    );
+                    const validSnippet =
+                        (localProgress && allAvailableSnippets.find(s => s.id === localProgress.selectedSnippetId)) ||
+                        allAvailableSnippets[0];
 
-                    setSelectedSnippetId(validSnippet.id);
-                    selectedSnippetIdRef.current = validSnippet.id;
-                    setActiveWordIdx(safeIdx);
-                    activeWordIdxRef.current = safeIdx;
-                    setInputBuffer(localProgress.inputBuffer || '');
-                    inputBufferRef.current = localProgress.inputBuffer || '';
-                    setTypedWordsHistory(localProgress.typedWordsHistory || {});
-                    typedWordsHistoryRef.current = localProgress.typedWordsHistory || {};
+                    if (localProgress && validSnippet.id === localProgress.selectedSnippetId) {
+                        const { allTokens: tokensForSnippet } = parseCodeIntoLines(validSnippet.code);
+                        const safeIdx = Math.min(
+                            Math.max(0, Number(localProgress.activeWordIdx) || 0),
+                            Math.max(0, tokensForSnippet.length - 1)
+                        );
+                        setSelectedSnippetId(validSnippet.id);
+                        selectedSnippetIdRef.current = validSnippet.id;
+                        setActiveWordIdx(safeIdx);
+                        activeWordIdxRef.current = safeIdx;
+                        setInputBuffer(localProgress.inputBuffer || '');
+                        inputBufferRef.current = localProgress.inputBuffer || '';
+                        setTypedWordsHistory(localProgress.typedWordsHistory || {});
+                        typedWordsHistoryRef.current = localProgress.typedWordsHistory || {};
+                    } else {
+                        setSelectedSnippetId(validSnippet.id);
+                        selectedSnippetIdRef.current = validSnippet.id;
+                    }
                 }
             } catch (e) {
                 console.error('Failed to load code account data:', e);
@@ -895,13 +820,14 @@ export default function CodeTypingPage() {
     }, [session?.user?.email, saveProgressToLocalStorage]);
 
     const currentSnippet = useMemo(() => {
-        return snippets.find(s => s.id === selectedSnippetId) || snippets[0];
+        return snippets.find(s => s.id === selectedSnippetId) || snippets[0] || null;
     }, [snippets, selectedSnippetId]);
 
     // ⚡ Performance Optimization: แปลงโค้ดเฉพาะตอนเปลี่ยนชุดโค้ดเท่านั้น ไม่รันซ้ำตอนพิมพ์
     const { lines, allTokens } = useMemo(() => {
+        if (!currentSnippet) return { lines: [], allTokens: [] };
         return parseCodeIntoLines(currentSnippet.code);
-    }, [currentSnippet.code]);
+    }, [currentSnippet]);
 
     // ⚡ Ultra-Fast Direct DOM Caret Update: เลื่อนเคอร์เซอร์ด้วย GPU Transform โดยไม่เรียก setState (ไม่เกิด React Re-render!)
     const updateCaretPosition = useCallback(() => {
@@ -929,7 +855,7 @@ export default function CodeTypingPage() {
     // Update Caret position on keystroke (Direct DOM manipulation)
     useEffect(() => {
         updateCaretPosition();
-    }, [activeWordIdx, inputBuffer, updateCaretPosition, currentSnippet.id, isPeekingLine]);
+    }, [activeWordIdx, inputBuffer, updateCaretPosition, currentSnippet?.id, isPeekingLine]);
 
     // ⚡ Auto-Scroll เฉพาะเมื่อเปลี่ยนคำและหลุดขอบจอ และใช้การเลื่อนแบบไม่กิน CPU
     useEffect(() => {
@@ -944,7 +870,7 @@ export default function CodeTypingPage() {
                 container.scrollTop = Math.max(0, wordTop - 60);
             }
         }
-    }, [activeWordIdx, currentSnippet.id]);
+    }, [activeWordIdx, currentSnippet?.id]);
 
     useEffect(() => {
         window.addEventListener('resize', updateCaretPosition);
@@ -1110,27 +1036,16 @@ export default function CodeTypingPage() {
         }, 2000);
 
         const handleBeforeUnload = () => {
-            if (session?.user?.email) {
-                const payload = JSON.stringify({
-                    selectedSnippetId: selectedSnippetIdRef.current,
-                    activeWordIdx: activeWordIdxRef.current,
-                    inputBuffer: inputBufferRef.current,
-                    typedWordsHistory: typedWordsHistoryRef.current,
-                    todayTimeSeconds: todayCodeTimeSecondsRef.current,
-                    addedSeconds: unsyncedSecondsRef.current
-                });
-                try {
-                    fetch('/api/code/progress', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: payload,
-                        keepalive: true
-                    }).catch(() => { });
-                } catch { }
-                if (typeof navigator !== 'undefined' && navigator.sendBeacon) {
-                    navigator.sendBeacon('/api/code/progress', new Blob([payload], { type: 'application/json' }));
-                }
-            }
+            saveProgressToLocalStorage(
+                selectedSnippetIdRef.current,
+                activeWordIdxRef.current,
+                inputBufferRef.current,
+                typedWordsHistoryRef.current
+            );
+            try {
+                const timeKey = getTodayTimeStorageKey(session?.user?.email);
+                localStorage.setItem(timeKey, String(todayCodeTimeSecondsRef.current));
+            } catch { }
         };
 
         window.addEventListener('beforeunload', handleBeforeUnload);
@@ -1139,7 +1054,7 @@ export default function CodeTypingPage() {
             window.removeEventListener('beforeunload', handleBeforeUnload);
             handleBeforeUnload();
         };
-    }, [session?.user?.email, syncProgressToServer]);
+    }, [session?.user?.email, syncProgressToServer, saveProgressToLocalStorage]);
 
     // Calculate metrics
     const wpm = useMemo(() => {
@@ -1218,7 +1133,7 @@ export default function CodeTypingPage() {
                 typedWordsHistoryRef.current = {};
                 isDirtyProgressRef.current = true;
                 syncProgressToServer(true);
-                toast.success('🎉 พิมพ์โค้ดเสร็จสมบูรณ์!');
+                toast.success('พิมพ์โค้ดเสร็จสมบูรณ์!');
                 return;
             }
 
@@ -1343,11 +1258,12 @@ export default function CodeTypingPage() {
         };
 
         // แสดงผลทันทีในเครื่อง (Optimistic update)
+        const activePresets = PRESET_SNIPPETS.filter(p => !deletedPresetIds.includes(p.id));
         const existingCustom = snippets.filter(s => s.isCustom);
         const updatedCustom = editingSnippetId
             ? existingCustom.map(s => s.id === editingSnippetId ? newSnippet : s)
             : [newSnippet, ...existingCustom];
-        setSnippets([...PRESET_SNIPPETS, ...updatedCustom]);
+        setSnippets([...activePresets, ...updatedCustom]);
         setSelectedSnippetId(newSnippet.id);
         resetPractice(newSnippet.id);
 
@@ -1390,13 +1306,11 @@ export default function CodeTypingPage() {
                     const finalCustom = editingSnippetId
                         ? existingCustom.map(s => s.id === editingSnippetId ? serverSnippet : s)
                         : [serverSnippet, ...existingCustom.filter(s => s.id !== tempId)];
-                    setSnippets([...PRESET_SNIPPETS, ...finalCustom]);
+                    setSnippets([...activePresets, ...finalCustom]);
                     setSelectedSnippetId(serverSnippet.id);
                     selectedSnippetIdRef.current = serverSnippet.id;
                     localStorage.setItem(storageKey, JSON.stringify(finalCustom));
                     saveProgressToLocalStorage(serverSnippet.id, 0, '', {});
-                    isDirtyProgressRef.current = true;
-                    syncProgressToServer(true);
                     toast.success('บันทึกโค้ดลงในรหัสบัญชีเรียบร้อย!');
                     return;
                 }
@@ -1410,47 +1324,83 @@ export default function CodeTypingPage() {
         toast.success('บันทึกโค้ดของคุณเรียบร้อยแล้ว!');
     };
 
-    // ลบ Custom Snippet ออกจากบัญชีและเครื่อง
+    // ลบ Snippet (รองรับทั้งโค้ดเริ่มต้น และ Custom Snippet ในรหัสบัญชี)
     const handleDeleteSnippet = async (id: string, e: React.MouseEvent) => {
         e.stopPropagation();
-        const storageKey = getCodeStorageKey(session?.user?.email);
-        const updatedCustom = snippets.filter(s => s.isCustom && s.id !== id);
-        try {
-            localStorage.setItem(storageKey, JSON.stringify(updatedCustom));
-        } catch {
-            // ignore
+        const target = snippets.find(s => s.id === id);
+        if (!target) return;
+
+        const email = session?.user?.email;
+        const remainingSnippets = snippets.filter(s => s.id !== id);
+        setSnippets(remainingSnippets);
+
+        if (target.isCustom) {
+            const storageKey = getCodeStorageKey(email);
+            const updatedCustom = remainingSnippets.filter(s => s.isCustom);
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(updatedCustom));
+            } catch {
+                // ignore
+            }
+            if (email && !id.startsWith('custom-')) {
+                try {
+                    await fetch(`/api/code/snippets?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+                } catch (err) {
+                    console.error('Error deleting from server:', err);
+                }
+            }
+        } else {
+            const nextDeleted = Array.from(new Set([...deletedPresetIds, id]));
+            setDeletedPresetIds(nextDeleted);
+            try {
+                localStorage.setItem(`pimwai_code_deleted_presets_${email || 'guest'}`, JSON.stringify(nextDeleted));
+            } catch {
+                // ignore
+            }
         }
-        setSnippets([...PRESET_SNIPPETS, ...updatedCustom]);
 
         if (selectedSnippetId === id) {
-            resetPractice(PRESET_SNIPPETS[0].id);
-        }
-
-        if (session?.user?.email && !id.startsWith('custom-')) {
-            try {
-                await fetch(`/api/code/snippets?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-            } catch (err) {
-                console.error('Error deleting from server:', err);
+            if (remainingSnippets.length > 0) {
+                resetPractice(remainingSnippets[0].id);
+            } else {
+                setSelectedSnippetId('');
+                selectedSnippetIdRef.current = '';
             }
         }
 
         toast.success('ลบโค้ดเรียบร้อย');
     };
 
+    const handleRestorePresets = () => {
+        const email = session?.user?.email;
+        setDeletedPresetIds([]);
+        try {
+            localStorage.removeItem(`pimwai_code_deleted_presets_${email || 'guest'}`);
+        } catch {
+            // ignore
+        }
+        const existingCustom = snippets.filter(s => s.isCustom);
+        const restored = [...PRESET_SNIPPETS, ...existingCustom];
+        setSnippets(restored);
+        if (!selectedSnippetId && restored.length > 0) {
+            resetPractice(restored[0].id);
+        }
+        toast.success('กู้คืนโค้ดเริ่มต้นแล้ว');
+    };
+
     const untypedClass = CONTRAST_CONFIG[contrastLevel].textClass;
 
     return (
-        <div className="min-h-screen bg-[#f4f7fb] pt-6 pb-20 px-4 sm:px-6 flex flex-col items-center font-sans">
+        <div className="min-h-screen bg-[#f4f7fb] pt-14 sm:pt-16 pb-20 px-4 sm:px-6 flex flex-col items-center font-sans">
             <Toaster position="top-center" />
 
             <div className="w-full max-w-5xl flex flex-col gap-5">
 
-                {/* 🌟 Top Control Pill - Pure White Card with Soft Shadow (สไตล์ Farm Mode) */}
-                <div className="bg-white px-5 sm:px-6 py-3 rounded-3xl shadow-md border border-blue-50/60 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
+                {/* 🌟 Top Control Pill - Pure White Card matching Farm Mode Shadow */}
+                <div className="bg-white px-5 sm:px-6 py-3 rounded-2xl sm:rounded-3xl shadow-lg shadow-blue-500/5 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
 
                     {/* Left: Snippets Selector */}
                     <div className="flex flex-wrap items-center gap-1.5">
-                        <Terminal size={15} className="text-[#5cb5db] mr-1 shrink-0" />
                         {snippets.map(s => {
                             const isSelected = s.id === selectedSnippetId;
                             return (
@@ -1468,34 +1418,19 @@ export default function CodeTypingPage() {
                                         }`}
                                 >
                                     <span>{s.title}</span>
-                                    {s.isCustom && (
-                                        <>
-                                            <span title="บันทึกในรหัสบัญชีแล้ว">
-                                                <Cloud size={11} className={isSelected ? 'text-white/80' : 'text-blue-400'} />
-                                            </span>
-                                            <span
-                                                title="แก้ไขโค้ด"
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    setEditingSnippetId(s.id);
-                                                    setCustomTitle(s.title);
-                                                    setCustomLanguage(s.language);
-                                                    setCustomCode(s.code);
-                                                    setIsCustomModalOpen(true);
-                                                }}
-                                                className="hover:text-blue-200 ml-0.5 cursor-pointer inline-flex items-center"
-                                            >
-                                                <Pencil size={11} />
-                                            </span>
-                                            <span
-                                                title="ลบโค้ด"
-                                                onClick={(e) => handleDeleteSnippet(s.id, e)}
-                                                className="hover:text-red-300 ml-0.5 cursor-pointer inline-flex items-center"
-                                            >
-                                                <Trash2 size={12} />
-                                            </span>
-                                        </>
-                                    )}
+                                    <span
+                                        title="ลบโค้ด"
+                                        onClick={(e) => handleDeleteSnippet(s.id, e)}
+                                        className={`ml-0.5 cursor-pointer inline-flex items-center transition-colors ${
+                                            isSelected
+                                                ? 'text-white hover:text-rose-100'
+                                                : 'text-gray-600 hover:text-rose-600'
+                                        }`}
+                                    >
+                                        <svg viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5" aria-hidden="true">
+                                            <path d="M9 3a1 1 0 0 0-1 1v1H4a1 1 0 1 0 0 2h1v12a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V7h1a1 1 0 1 0 0-2h-4V4a1 1 0 0 0-1-1H9Zm1 2h4v0h-4Zm-1 5a1 1 0 0 1 2 0v7a1 1 0 1 1-2 0v-7Zm4 0a1 1 0 0 1 2 0v7a1 1 0 1 1-2 0v-7Z" />
+                                        </svg>
+                                    </span>
                                 </button>
                             );
                         })}
@@ -1549,22 +1484,58 @@ export default function CodeTypingPage() {
 
                 </div>
 
-                {/* ⌨️ Main Typing Stream Box (กล่องสีขาวใหญ่ เหมือนโหมดฟาร์มเป๊ะ) */}
+                {/* ⌨️ Main Typing Stream Box (กล่องสีขาวใหญ่ เงาเหมือนโหมดฟาร์มเป๊ะ) */}
                 <div
                     onClick={() => inputRef.current?.focus()}
-                    className="w-full bg-white rounded-3xl p-6 sm:p-8 shadow-md relative min-h-[460px] flex flex-col justify-between overflow-hidden border border-blue-50 cursor-text"
+                    className="w-full bg-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-lg shadow-blue-500/5 relative min-h-[460px] flex flex-col justify-between overflow-hidden cursor-text"
                 >
-                    {/* Hidden Textarea for Input */}
+                    {/* Hidden Textarea for Input (ซ่อนสนิทไม่มีจุดโฟกัสมุมซ้ายบน) */}
                     <textarea
                         ref={inputRef}
                         value=""
                         onChange={() => { }}
                         onKeyDown={handleKeyDown}
-                        className="opacity-0 absolute -top-9999px left-0 w-1 h-1 pointer-events-none"
+                        className="fixed -top-[9999px] -left-[9999px] opacity-0 w-0 h-0 outline-none pointer-events-none -z-10"
                         autoFocus
                     />
 
-                    {isFinished ? (
+                    {!isSnippetsLoaded ? (
+                        <div className="flex-1 flex flex-col justify-between animate-pulse">
+                            <div className="h-7 w-44 bg-gray-100 rounded-lg mb-6" />
+                            <div className="space-y-3 flex-1">
+                                <div className="h-5 w-3/4 bg-gray-100 rounded" />
+                                <div className="h-5 w-1/2 bg-gray-100 rounded" />
+                                <div className="h-5 w-2/3 bg-gray-100 rounded" />
+                            </div>
+                        </div>
+                    ) : !currentSnippet ? (
+                        <div className="flex-1 flex flex-col items-center justify-center text-center py-16 gap-4">
+                            <Terminal size={40} className="text-gray-300" />
+                            <div>
+                                <p className="text-lg font-bold text-gray-700">ยังไม่มีชุดโค้ดสำหรับฝึกพิมพ์</p>
+                                <p className="text-sm text-gray-400 mt-1">เพิ่มโค้ดของคุณเอง หรือกู้คืนชุดโค้ดเริ่มต้นกลับมาได้เลย</p>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEditingSnippetId(null);
+                                        setIsCustomModalOpen(true);
+                                    }}
+                                    className="px-4 py-2 rounded-xl bg-[#5cb5db] hover:bg-[#4ba3c7] text-white font-bold text-sm cursor-pointer transition"
+                                >
+                                    + ใส่โค้ดของคุณ
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleRestorePresets}
+                                    className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm cursor-pointer transition"
+                                >
+                                    กู้คืนโค้ดเริ่มต้น
+                                </button>
+                            </div>
+                        </div>
+                    ) : isFinished ? (
                         /* Results Screen inside Card */
                         <div className="py-6 flex flex-col justify-between flex-1">
                             <div className="text-center">
@@ -1663,17 +1634,18 @@ export default function CodeTypingPage() {
                             {/* Top Stats Header inside card */}
                             <div className="flex items-center justify-between gap-4 pb-4 mb-3 border-b border-gray-100">
                                 <div className="flex items-center gap-2.5 flex-wrap">
-                                    <div className="px-3 py-1 bg-gradient-to-r from-[#0c648b] to-[#5cb5db] text-white font-black text-xs rounded-full uppercase tracking-wider shadow-xs">
+                                    <h2 className="logo-font text-xl sm:text-2xl font-extrabold text-gray-800 tracking-wide">
                                         {currentSnippet.title}
-                                    </div>
-                                    <span className="px-2.5 py-0.5 bg-gray-100 border border-gray-200 text-gray-600 font-bold text-[11px] rounded-full">
+                                    </h2>
+                                    <span className="text-gray-300 select-none">•</span>
+                                    <span className="font-mono text-xs font-medium text-gray-400">
                                         {currentSnippet.language}
                                     </span>
                                     {!currentSnippet.isCustom && contrastLevel === 'hidden' && (
                                         <button
                                             type="button"
                                             onClick={triggerLinePeek}
-                                            className="px-3 py-1 bg-[#0c648b] hover:bg-[#094b69] text-white font-bold text-xs rounded-full shadow-xs cursor-pointer transition-colors"
+                                            className="ml-1 text-[#0c648b] hover:text-[#5cb5db] font-bold text-xs cursor-pointer transition-colors"
                                             title="แสดงบรรทัดปัจจุบันชั่วคราว"
                                         >
                                             แอบดูบรรทัดนี้ (กด Tab)
@@ -1689,7 +1661,7 @@ export default function CodeTypingPage() {
                                                 setCustomCode(currentSnippet.code);
                                                 setIsCustomModalOpen(true);
                                             }}
-                                            className="text-gray-400 hover:text-gray-700 hover:scale-110 active:scale-95 transition-transform cursor-pointer p-1.5"
+                                            className="text-gray-400 hover:text-gray-700 hover:scale-110 active:scale-95 transition-all cursor-pointer p-1.5"
                                             title="แก้ไขชุดโค้ดนี้"
                                             aria-label="แก้ไขชุดโค้ดนี้"
                                         >
@@ -1713,7 +1685,7 @@ export default function CodeTypingPage() {
                                     <button
                                         type="button"
                                         onClick={handleSkipCurrentLine}
-                                        className="text-gray-400 hover:text-amber-500 hover:bg-amber-50 hover:scale-110 active:scale-95 transition-all rounded-lg cursor-pointer p-1.5"
+                                        className="text-gray-400 hover:text-gray-700 hover:scale-110 active:scale-95 transition-all cursor-pointer p-1.5"
                                         title="ข้ามบรรทัดนี้ (ระบบจะเติมโค้ดบรรทัดนี้ให้อัตโนมัติ)"
                                         aria-label="ข้ามบรรทัดนี้"
                                     >
@@ -1834,6 +1806,109 @@ export default function CodeTypingPage() {
                         </>
                     )}
                 </div>
+
+                {/* === SEO CONTENT & FAQ SECTION (Collapsible like Farm Mode — 100% indexable by Google) === */}
+                <section className="-mt-3 w-full">
+                    <div className="bg-white rounded-2xl sm:rounded-3xl px-4 sm:px-5 py-3 shadow-lg shadow-blue-500/5 flex items-center justify-between gap-3">
+                        <h1 className="min-w-0 flex-1 truncate text-xs sm:text-sm font-bold text-gray-700">
+                            ฝึกพิมพ์โค้ดออนไลน์ฟรี (Code Typing Practice) สำหรับโปรแกรมเมอร์และนักศึกษา
+                        </h1>
+                        <button
+                            type="button"
+                            onClick={() => setIsSeoExpanded(prev => !prev)}
+                            aria-expanded={isSeoExpanded}
+                            aria-controls="code-seo-details"
+                            className="inline-flex shrink-0 items-center gap-1 px-2.5 py-1 rounded-xl bg-gray-100 hover:bg-gray-200/80 text-gray-600 font-bold text-[11px] whitespace-nowrap transition-colors cursor-pointer select-none"
+                        >
+                            <span>{isSeoExpanded ? 'ซ่อนคู่มือ' : 'คู่มือฝึกพิมพ์โค้ด'}</span>
+                            <ChevronRight
+                                size={14}
+                                className={`transition-transform duration-200 ${isSeoExpanded ? '-rotate-90' : 'rotate-90'}`}
+                            />
+                        </button>
+                    </div>
+
+                    <div
+                        id="code-seo-details"
+                        className={`transition-all duration-300 ease-in-out ${
+                            isSeoExpanded
+                                ? 'max-h-[2000px] opacity-100 mt-3'
+                                : 'max-h-0 opacity-0 pointer-events-none mt-0 overflow-hidden'
+                        }`}
+                    >
+                        <article className="bg-white rounded-2xl sm:rounded-3xl p-6 sm:p-8 shadow-lg shadow-blue-500/5 text-gray-600 space-y-6">
+                            <p className="text-sm leading-relaxed text-gray-500 border-b border-gray-100 pb-4">
+                                ซ้อมพิมพ์โค้ดและฝึกความจำกล้ามเนื้อ (Muscle Memory) กับสัญลักษณ์เขียนโปรแกรมที่ใช้บ่อยอย่าง{' '}
+                                <code className="px-1 py-0.5 bg-gray-100 rounded text-gray-700">{'{ }'}</code>,{' '}
+                                <code className="px-1 py-0.5 bg-gray-100 rounded text-gray-700">{'( )'}</code>,{' '}
+                                <code className="px-1 py-0.5 bg-gray-100 rounded text-gray-700">{'[ ]'}</code>,{' '}
+                                <code className="px-1 py-0.5 bg-gray-100 rounded text-gray-700">{'=>'}</code> และ{' '}
+                                <code className="px-1 py-0.5 bg-gray-100 rounded text-gray-700">{';'}</code>{' '}
+                                เหมาะสำหรับผู้เรียนเขียนโปรแกรม นักเรียนสายคอมพิวเตอร์ และผู้เตรียม <strong>ซ้อมพิมพ์โค้ดสอบปฏิบัติ</strong>
+                            </p>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm leading-relaxed">
+                                <section className="space-y-2">
+                                    <h2 className="text-base font-extrabold text-gray-800">
+                                        ใส่โค้ดของคุณเองได้ทุกภาษา บันทึกไว้ในบัญชีอัตโนมัติ
+                                    </h2>
+                                    <p className="text-gray-600">
+                                        กดปุ่ม <strong>+ ใส่โค้ดของคุณ</strong> เพื่อนำซอร์สโค้ดภาษาใดก็ได้มาฝึกพิมพ์ ไม่ว่าจะเป็น{' '}
+                                        <strong>Python, JavaScript, TypeScript, PHP, HTML, CSS, C++, Java หรือ SQL</strong>{' '}
+                                        เมื่อล็อกอินเข้าสู่ระบบ ชุดโค้ดที่คุณเพิ่มจะถูกเก็บไว้ในบัญชีของคุณพร้อมใช้งานทุกเครื่อง
+                                        และจดจำบรรทัดที่พิมพ์ค้างไว้ให้อัตโนมัติ
+                                    </p>
+                                </section>
+
+                                <section className="space-y-2">
+                                    <h2 className="text-base font-extrabold text-gray-800">
+                                        ปรับระดับความเข้มตัวพิมพ์ตาม เพื่อฝึกจำโค้ดก่อนสอบ
+                                    </h2>
+                                    <p className="text-gray-600">
+                                        เลือกระดับความเข้มของตัวอักษรต้นแบบได้ถึง 5 ระดับ ตั้งแต่ <strong>เข้มชัดเจน / คมชัด</strong>{' '}
+                                        สำหรับมือใหม่ ไปจนถึง <strong>อ่อน / ปิด (ซ่อนโค้ด)</strong> เพื่อทดสอบการพิมพ์โค้ดจากความจำจริง
+                                        พร้อมระบบวัดความเร็ว WPM ความแม่นยำ และเวลาซ้อมรายวัน
+                                    </p>
+                                </section>
+                            </div>
+
+                            <section className="space-y-2.5 border-t border-gray-100 pt-5">
+                                <h2 className="text-base font-extrabold text-gray-800">คำถามที่พบบ่อยเกี่ยวกับการฝึกพิมพ์โค้ด</h2>
+                                <div className="space-y-2 text-sm">
+                                    <details className="group rounded-xl border border-gray-100 bg-gray-50/70 px-4 py-2.5">
+                                        <summary className="cursor-pointer font-bold text-gray-800 list-none flex items-center justify-between">
+                                            <span>ฝึกพิมพ์โค้ดออนไลน์ฟรีรองรับภาษาอะไรบ้าง?</span>
+                                            <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
+                                        </summary>
+                                        <p className="mt-2 text-gray-600">
+                                            รองรับทุกภาษาโปรแกรมมิ่งครับ สามารถวางโค้ด PHP, JavaScript, TypeScript, Python, HTML, CSS, C, C++, C#, Java, Go หรือ SQL เพื่อซ้อมพิมพ์ได้ทันที
+                                        </p>
+                                    </details>
+                                    <details className="group rounded-xl border border-gray-100 bg-gray-50/70 px-4 py-2.5">
+                                        <summary className="cursor-pointer font-bold text-gray-800 list-none flex items-center justify-between">
+                                            <span>ทำไมต้องฝึกพิมพ์โค้ดแยกจากการฝึกพิมพ์ดีดทั่วไป?</span>
+                                            <span className="text-gray-400 group-open:rotate-180 transition-transform">▾</span>
+                                        </summary>
+                                        <p className="mt-2 text-gray-600">
+                                            การเขียนโปรแกรมต้องใช้นิ้วก้อยกดสัญลักษณ์พิเศษและปุ่ม Shift บ่อยกว่าการพิมพ์ข้อความทั่วไปมาก การซ้อมพิมพ์โค้ดโดยตรงช่วยลดการพิมพ์ผิด Syntax และเพิ่มความเร็วในการเขียนโปรแกรมได้อย่างชัดเจน
+                                        </p>
+                                    </details>
+                                </div>
+                            </section>
+
+                            <nav aria-label="โหมดฝึกพิมพ์อื่นใน PIMWAI" className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-4 text-xs font-bold">
+                                <span className="text-gray-400">โหมดฝึกพิมพ์อื่นๆ:</span>
+                                <Link href="/games/boss-tower" className="text-[#0c648b] hover:underline">เกมฝึกพิมพ์ดีด RPG หอคอยปราบบอส</Link>
+                                <span className="text-gray-300">•</span>
+                                <Link href="/lessons" className="text-[#0c648b] hover:underline">บทเรียนฝึกพิมพ์สัมผัส 10 นิ้ว</Link>
+                                <span className="text-gray-300">•</span>
+                                <Link href="/tests" className="text-[#0c648b] hover:underline">ทดสอบความเร็วพิมพ์ดีด (WPM)</Link>
+                                <span className="text-gray-300">•</span>
+                                <Link href="/" className="text-[#0c648b] hover:underline">โหมดพิมพ์ด่วน (ฟาร์ม EXP)</Link>
+                            </nav>
+                        </article>
+                    </div>
+                </section>
 
             </div>
 

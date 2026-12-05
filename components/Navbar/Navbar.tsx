@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useSession, signOut } from "next-auth/react";
 import { FaCaretDown, FaUserCog, FaSignOutAlt } from 'react-icons/fa';
-import { Flame, MessageSquarePlus, Menu, X, Loader2, Send, Newspaper, Code2, ShieldAlert } from 'lucide-react';
+import { Flame, MessageSquarePlus, Menu, X, Loader2, Send, Newspaper, Code2, ShieldAlert, Swords, Zap } from 'lucide-react';
 import { calculateCurrentStreak } from '@/lib/streakUtils';
 import toast, { Toaster } from 'react-hot-toast';
 import { isAdmin } from '@/lib/adminAuth';
@@ -15,6 +15,7 @@ export default function Navbar() {
 
   // State สำหรับเปิด/ปิด Dropdown & Mobile Menu
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isQuickTypeOpen, setIsQuickTypeOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [streak, setStreak] = useState(0);
 
@@ -28,7 +29,7 @@ export default function Navbar() {
   const pathname = usePathname();
 
   // 🔴 จุดแดงแจ้งเตือนข่าวสารใหม่ (Red Dot Notification)
-  const LATEST_NEWS_ID = 'youtube-bgm-and-pimwai-domain';
+  const LATEST_NEWS_ID = 'boss-tower-rpg-and-code-mode';
   const [hasUnreadNews, setHasUnreadNews] = useState(false);
 
   useEffect(() => {
@@ -175,6 +176,7 @@ export default function Navbar() {
           if (isFarm) {
             setIsFarmNavOpen(false);
             setIsDropdownOpen(false);
+            setIsQuickTypeOpen(false);
           }
         }}
       >
@@ -200,7 +202,73 @@ export default function Navbar() {
           <div className="hidden lg:flex items-center gap-4 bg-[#182834]/20 rounded-2xl px-6 py-1.5 backdrop-blur-xs">
             <Link href="/lessons" className={`menu-link-base text-sm ${pathname === '/lessons' ? 'menu-link-active' : 'menu-link-inactive'}`}>บทเรียน</Link>
             <Link href="/tests" className={`menu-link-base text-sm ${pathname === '/tests' ? 'menu-link-active' : 'menu-link-inactive'}`}>ทดสอบ</Link>
-            <Link href="/" className={`menu-link-base text-sm ${pathname === '/farm' || pathname === '/' ? 'menu-link-active' : 'menu-link-inactive'}`}>พิมพ์ด่วน</Link>
+            {/* พิมพ์ด่วน / เกม / โค้ด — Connected White Tab Dropdown */}
+            {(() => {
+              const isGameMode = Boolean(pathname?.startsWith('/games/boss-tower'));
+              const isCodeMode = Boolean(pathname === '/code' || pathname?.startsWith('/code/'));
+              const isQuickActive = pathname === '/farm' || pathname === '/' || isGameMode || isCodeMode;
+              const currentLabel = isGameMode ? 'เกม' : isCodeMode ? 'โค้ด' : 'พิมพ์ด่วน';
+              const currentHref = isGameMode ? '/games/boss-tower' : isCodeMode ? '/code' : '/';
+
+              return (
+                <div
+                  className="relative h-full flex items-center"
+                  onMouseEnter={() => setIsQuickTypeOpen(true)}
+                  onMouseLeave={() => setIsQuickTypeOpen(false)}
+                >
+                  <Link
+                    href={currentHref}
+                    className={`flex items-center justify-center gap-1.5 min-w-[104px] px-3 py-1.5 rounded-t-lg text-sm font-medium transition-all duration-200 cursor-pointer whitespace-nowrap ${
+                      isQuickTypeOpen
+                        ? 'bg-white text-[#5cb5db] shadow-sm'
+                        : isQuickActive
+                          ? 'text-white font-bold'
+                          : 'text-white/80 hover:text-white hover:bg-white/10 rounded-lg'
+                    }`}
+                  >
+                    <span>{currentLabel}</span>
+                    <FaCaretDown className={`text-xs transition-transform duration-200 ${isQuickTypeOpen ? 'rotate-180' : ''}`} />
+                  </Link>
+
+                  <div
+                    className={`absolute left-0 right-0 top-full w-full bg-white rounded-b-lg py-1 text-gray-700 shadow-lg origin-top transition-all duration-200 z-50 ${
+                      isQuickTypeOpen ? 'opacity-100 scale-100 visible' : 'opacity-0 scale-95 invisible pointer-events-none'
+                    }`}
+                  >
+                    {(isGameMode || isCodeMode) && (
+                      <Link
+                        href="/"
+                        onClick={() => setIsQuickTypeOpen(false)}
+                        className="flex items-center justify-start gap-2 px-3 py-2 text-sm font-medium transition-colors hover:bg-blue-50 hover:text-[#5cb5db] whitespace-nowrap"
+                      >
+                        <Zap size={15} className="text-gray-400 shrink-0" />
+                        <span>พิมพ์ด่วน</span>
+                      </Link>
+                    )}
+                    {!isGameMode && (
+                      <Link
+                        href="/games/boss-tower"
+                        onClick={() => setIsQuickTypeOpen(false)}
+                        className="flex items-center justify-start gap-2 px-3 py-2 text-sm font-medium transition-colors hover:bg-blue-50 hover:text-[#5cb5db] whitespace-nowrap"
+                      >
+                        <Swords size={15} className="text-gray-400 shrink-0" />
+                        <span>เกม</span>
+                      </Link>
+                    )}
+                    {!isCodeMode && (
+                      <Link
+                        href="/code"
+                        onClick={() => setIsQuickTypeOpen(false)}
+                        className="flex items-center justify-start gap-2 px-3 py-2 text-sm font-medium transition-colors hover:bg-blue-50 hover:text-[#5cb5db] whitespace-nowrap"
+                      >
+                        <Code2 size={15} className="text-gray-400 shrink-0" />
+                        <span>โค้ด</span>
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
             <Link href="/rankings" className={`menu-link-base text-sm ${pathname === '/rankings' ? 'menu-link-active' : 'menu-link-inactive'}`}>อันดับ</Link>
             <Link href="/progress" className={`menu-link-base text-sm ${pathname === '/progress' ? 'menu-link-active' : 'menu-link-inactive'}`}>สรุปผลรวม</Link>
             <Link
@@ -387,6 +455,26 @@ export default function Navbar() {
               className={`py-2 px-3 rounded-xl font-bold text-sm ${pathname === '/farm' || pathname === '/' ? 'bg-[#5cb5db] text-white' : 'text-white/80 hover:bg-white/10'}`}
             >
               พิมพ์ด่วน
+            </Link>
+            <Link
+              href="/games/boss-tower"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className={`ml-3 py-2 px-3 rounded-xl font-bold text-sm flex items-center gap-2 ${
+                pathname?.startsWith('/games/boss-tower') ? 'bg-[#5cb5db] text-white' : 'text-white/80 hover:bg-white/10'
+              }`}
+            >
+              <Swords size={15} />
+              <span>เกม</span>
+            </Link>
+            <Link
+              href="/code"
+              onClick={() => setIsMobileMenuOpen(false)}
+              className={`ml-3 py-2 px-3 rounded-xl font-bold text-sm flex items-center gap-2 ${
+                pathname === '/code' || pathname?.startsWith('/code/') ? 'bg-[#5cb5db] text-white' : 'text-white/80 hover:bg-white/10'
+              }`}
+            >
+              <Code2 size={15} />
+              <span>โค้ด</span>
             </Link>
             <Link
               href="/rankings"
