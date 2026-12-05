@@ -1808,7 +1808,7 @@ export default function CodeTypingPage() {
                 </div>
 
                 {/* === SEO CONTENT & FAQ SECTION (Collapsible like Farm Mode — 100% indexable by Google) === */}
-                <section className="-mt-3 w-full">
+                <section className="-mt-2 w-full">
                     <div className="bg-white rounded-2xl sm:rounded-3xl px-4 sm:px-5 py-3 shadow-lg shadow-blue-500/5 flex items-center justify-between gap-3">
                         <h1 className="min-w-0 flex-1 truncate text-xs sm:text-sm font-bold text-gray-700">
                             ฝึกพิมพ์โค้ดออนไลน์ฟรี (Code Typing Practice) สำหรับโปรแกรมเมอร์และนักศึกษา

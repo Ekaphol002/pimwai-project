@@ -481,7 +481,7 @@ export default function LeaderboardPage() {
                                                         </div>
                                                     )}
 
-                                                    <div className={`text-right flex flex-col items-end justify-center shrink-0 ${mode === 'speed' ? 'w-[140px] sm:w-[175px]' : (mode === 'streak' ? 'w-[90px] sm:w-[115px]' : 'w-[90px] sm:w-[120px]')}`}>
+                                                    <div className={`text-right flex flex-col items-end justify-center shrink-0 ${mode === 'speed' ? 'w-[140px] sm:w-[175px]' : (mode === 'streak' ? 'min-w-[90px] sm:min-w-[115px]' : 'min-w-[110px] sm:min-w-[145px]')}`}>
                                                         {mode === 'speed' ? (
                                                             <div className="flex items-baseline gap-4 sm:gap-5 justify-end">
                                                                 <div className="flex items-baseline gap-1">
@@ -578,7 +578,7 @@ export default function LeaderboardPage() {
                                         );
                                     })()}
 
-                                    <div className={`flex flex-col items-end shrink-0 ${mode === 'speed' ? 'w-[140px] sm:w-[175px]' : (mode === 'streak' ? 'w-[100px] sm:w-[125px]' : 'w-[100px] sm:w-[130px]')}`}>
+                                    <div className={`flex flex-col items-end shrink-0 ${mode === 'speed' ? 'w-[140px] sm:w-[175px]' : (mode === 'streak' ? 'min-w-[100px] sm:min-w-[125px]' : 'min-w-[130px] sm:min-w-[180px]')}`}>
                                         {mode === 'speed' ? (
                                             <div className="flex items-baseline gap-4 sm:gap-5 justify-end">
                                                 <div className="flex items-baseline gap-1">

@@ -383,13 +383,23 @@ export default function BossTowerGamePage() {
   const comboCost = Math.round(110 * Math.pow(1.7, skills.comboMaster));
   const stunCost = Math.round(130 * Math.pow(1.85, skills.stunPower));
 
-  // 1. Load Permanent Save from localStorage
+  const isAccountLoggedInRef = useRef<boolean>(false);
+  const isAccountLoadedRef = useRef<boolean>(false);
+  const saveAccountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 1. Load Permanent Save from localStorage first, then sync with Account DB (/api/boss-tower/save)
   useEffect(() => {
+    let localGold = 0;
+    let localBest = 0;
+    let localSkills: PermanentSkills = { ...DEFAULT_SKILLS };
+    let localHero: HeroClassId = 'knight';
+    const validHeroes: HeroClassId[] = ['knight', 'swordsman', 'archer', 'mage', 'assassin'];
+
     try {
       const raw = localStorage.getItem(STORAGE_META_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<SavedMetaData>;
-        const loadedSkills: PermanentSkills = {
+        localSkills = {
           atk: Math.max(0, Number(parsed.skills?.atk) || 0),
           crit: Math.min(10, Math.max(0, Number(parsed.skills?.crit) || 0)),
           slow: Math.min(8, Math.max(0, Number(parsed.skills?.slow) || 0)),
@@ -399,16 +409,17 @@ export default function BossTowerGamePage() {
           comboMaster: Math.min(8, Math.max(0, Number(parsed.skills?.comboMaster) || 0)),
           stunPower: Math.min(6, Math.max(0, Number(parsed.skills?.stunPower) || 0))
         };
-        const validHeroes: HeroClassId[] = ['knight', 'swordsman', 'archer', 'mage', 'assassin'];
-        const loadedHero: HeroClassId =
-          parsed.heroClass && validHeroes.includes(parsed.heroClass) ? parsed.heroClass : 'knight';
-        const loadedHeroCfg = getHeroClassConfig(loadedHero);
-        setGold(Math.max(0, Number(parsed.gold) || 0));
-        setBestFloor(Math.max(0, Number(parsed.bestFloor) || 0));
-        setSkills(loadedSkills);
-        setHeroClass(loadedHero);
-        setPlayerHp(Math.max(2, 5 + loadedSkills.maxHp + loadedHeroCfg.hpBonus));
-        setShields(loadedSkills.startShield + loadedHeroCfg.shieldBonus);
+        localHero = parsed.heroClass && validHeroes.includes(parsed.heroClass) ? parsed.heroClass : 'knight';
+        localGold = Math.max(0, Number(parsed.gold) || 0);
+        localBest = Math.max(0, Number(parsed.bestFloor) || 0);
+
+        const loadedHeroCfg = getHeroClassConfig(localHero);
+        setGold(localGold);
+        setBestFloor(localBest);
+        setSkills(localSkills);
+        setHeroClass(localHero);
+        setPlayerHp(Math.max(2, 5 + localSkills.maxHp + loadedHeroCfg.hpBonus));
+        setShields(localSkills.startShield + loadedHeroCfg.shieldBonus);
       }
       if (!localStorage.getItem(STORAGE_TUTORIAL_KEY)) {
         setIsTutorialOpen(true);
@@ -418,6 +429,75 @@ export default function BossTowerGamePage() {
     } finally {
       setIsMetaLoaded(true);
     }
+
+    // Load account cloud save from DB if logged in
+    fetch('/api/boss-tower/save', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((resData) => {
+        if (!resData) return;
+        isAccountLoggedInRef.current = Boolean(resData.isLoggedIn);
+        if (resData.isLoggedIn && resData.data) {
+          const srv = resData.data;
+          const srvSkills: PermanentSkills = {
+            atk: Math.max(0, Number(srv.skills?.atk) || 0),
+            crit: Math.min(10, Math.max(0, Number(srv.skills?.crit) || 0)),
+            slow: Math.min(8, Math.max(0, Number(srv.skills?.slow) || 0)),
+            greed: Math.min(15, Math.max(0, Number(srv.skills?.greed) || 0)),
+            startShield: Math.min(5, Math.max(0, Number(srv.skills?.startShield) || 0)),
+            maxHp: Math.min(6, Math.max(0, Number(srv.skills?.maxHp) || 0)),
+            comboMaster: Math.min(8, Math.max(0, Number(srv.skills?.comboMaster) || 0)),
+            stunPower: Math.min(6, Math.max(0, Number(srv.skills?.stunPower) || 0))
+          };
+          const srvTotalSkillLevels = Object.values(srvSkills).reduce((a, b) => a + b, 0);
+          const localTotalSkillLevels = Object.values(localSkills).reduce((a, b) => a + b, 0);
+          const srvGold = Math.max(0, Number(srv.gold) || 0);
+          const srvBest = Math.max(0, Number(srv.bestFloor) || 0);
+          const srvHero: HeroClassId = validHeroes.includes(srv.heroClass) ? srv.heroClass : 'knight';
+
+          // If server has existing progress, use account cloud save (keep max bestFloor)
+          if (srvGold > 0 || srvTotalSkillLevels > 0 || srvBest > localBest) {
+            const mergedBest = Math.max(srvBest, localBest);
+            const useHero = srvTotalSkillLevels > 0 || srvGold > 0 ? srvHero : localHero;
+            const useSkills = srvTotalSkillLevels > 0 || srvGold > 0 ? srvSkills : localSkills;
+            const useGold = srvTotalSkillLevels > 0 || srvGold > 0 ? srvGold : localGold;
+            const heroCfg = getHeroClassConfig(useHero);
+
+            setGold(useGold);
+            setBestFloor(mergedBest);
+            setSkills(useSkills);
+            setHeroClass(useHero);
+            setPlayerHp(Math.max(2, 5 + useSkills.maxHp + heroCfg.hpBonus));
+            setShields(useSkills.startShield + heroCfg.shieldBonus);
+          } else if (localGold > 0 || localTotalSkillLevels > 0 || localBest > 0) {
+            // First-time cloud sync: push local progress up to the user's account DB
+            fetch('/api/boss-tower/save', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                gold: localGold,
+                bestFloor: Math.max(1, localBest),
+                heroClass: localHero,
+                skills: localSkills
+              })
+            }).catch(() => {});
+          }
+        } else if (resData.isLoggedIn && !resData.data && (localGold > 0 || localBest > 0)) {
+          fetch('/api/boss-tower/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              gold: localGold,
+              bestFloor: Math.max(1, localBest),
+              heroClass: localHero,
+              skills: localSkills
+            })
+          }).catch(() => {});
+        }
+        isAccountLoadedRef.current = true;
+      })
+      .catch(() => {
+        isAccountLoadedRef.current = true;
+      });
   }, []);
 
   // Fetch user's current Rank EXP Multiplier (same formula as Farm Mode: 1.0x at Rank 1 -> up to 18.0x at Rank 7!)
@@ -435,7 +515,7 @@ export default function BossTowerGamePage() {
       .catch(() => {});
   }, []);
 
-  // 2. Auto-save Permanent Meta Data whenever gold / skills / bestFloor / heroClass changes
+  // 2. Auto-save Permanent Meta Data to localStorage AND Account DB (/api/boss-tower/save)
   useEffect(() => {
     if (!isMetaLoaded) return;
     try {
@@ -443,6 +523,22 @@ export default function BossTowerGamePage() {
       localStorage.setItem(STORAGE_META_KEY, JSON.stringify(payload));
     } catch {
       // ignore
+    }
+
+    if (isAccountLoggedInRef.current && isAccountLoadedRef.current) {
+      if (saveAccountTimerRef.current) clearTimeout(saveAccountTimerRef.current);
+      saveAccountTimerRef.current = setTimeout(() => {
+        fetch('/api/boss-tower/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gold,
+            bestFloor: Math.max(1, bestFloor),
+            heroClass,
+            skills
+          })
+        }).catch(() => {});
+      }, 900);
     }
   }, [gold, bestFloor, skills, heroClass, isMetaLoaded]);
 
