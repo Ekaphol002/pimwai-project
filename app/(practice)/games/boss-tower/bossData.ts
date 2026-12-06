@@ -705,3 +705,171 @@ export function playRpgSfx(type: 'hit' | 'crit' | 'boss_attack' | 'shield_block'
     // ignore audio errors
   }
 }
+
+// ==========================================
+// ⚔️ Class-Specific Skill Trees & Refund Helper
+// ==========================================
+export type SkillKey =
+  | 'atk'
+  | 'crit'
+  | 'slow'
+  | 'greed'
+  | 'startShield'
+  | 'maxHp'
+  | 'comboMaster'
+  | 'stunPower';
+
+export interface PermanentSkills {
+  atk: number;
+  crit: number;
+  slow: number;
+  greed: number;
+  startShield: number;
+  maxHp: number;
+  comboMaster: number;
+  stunPower: number;
+}
+
+export const DEFAULT_SKILLS: PermanentSkills = {
+  atk: 0,
+  crit: 0,
+  slow: 0,
+  greed: 0,
+  startShield: 0,
+  maxHp: 0,
+  comboMaster: 0,
+  stunPower: 0
+};
+
+export type SkillsByHero = Record<HeroClassId, PermanentSkills>;
+
+export function createDefaultSkillsByHero(): SkillsByHero {
+  return {
+    knight: { ...DEFAULT_SKILLS },
+    swordsman: { ...DEFAULT_SKILLS },
+    archer: { ...DEFAULT_SKILLS },
+    mage: { ...DEFAULT_SKILLS },
+    assassin: { ...DEFAULT_SKILLS }
+  };
+}
+
+export interface HeroSkillMeta {
+  key: SkillKey;
+  name: string;
+  maxLevel: number | null;
+  atkPerLv?: number;
+  critChancePerLv?: number;
+  critDmgPerLv?: number;
+  slowPerLv?: number;
+  greedPerLv?: number;
+  comboPerLv?: number;
+  comboCapPerLv?: number;
+  goldenPerLv?: number;
+  stunPushPerLv?: number;
+  iconBg: string;
+  pipColor: string;
+  formatDesc: (ctx: {
+    atkMul: number;
+    critChance: number;
+    critDmgMul: number;
+    goldMul: number;
+    goldenChance: number;
+    stunPushbackPct: number;
+    comboMaxMul: number;
+    playerMaxHp: number;
+    totalStartShields: number;
+  }) => string;
+}
+
+export const HERO_SKILL_TREES: Record<HeroClassId, HeroSkillMeta[]> = {
+  knight: [
+    { key: 'atk', name: 'คมดาบอัศวิน', maxLevel: null, atkPerLv: 0.18, iconBg: 'bg-rose-500', pipColor: 'bg-rose-500', formatDesc: (c) => `ดาเมจ +18%/เวล (ตอนนี้ x${c.atkMul.toFixed(2)})` },
+    { key: 'crit', name: 'จิตวิญญาณผู้กล้า', maxLevel: 8, critChancePerLv: 0.06, critDmgPerLv: 0.15, iconBg: 'bg-amber-500', pipColor: 'bg-amber-400', formatDesc: (c) => `คริ ${Math.round(c.critChance * 100)}% • x${c.critDmgMul.toFixed(2)}` },
+    { key: 'startShield', name: 'โล่ศักดิ์สิทธิ์', maxLevel: 6, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `เริ่มพร้อมโล่กันตี ${c.totalStartShields} ครั้ง (+1/เวล)` },
+    { key: 'maxHp', name: 'กายาเหล็กกล้า', maxLevel: 7, iconBg: 'bg-red-500', pipColor: 'bg-red-500', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` },
+    { key: 'comboMaster', name: 'ท่วงท่าต่อเนื่อง', maxLevel: 7, comboPerLv: 0.15, comboCapPerLv: 0.2, iconBg: 'bg-orange-500', pipColor: 'bg-orange-500', formatDesc: (c) => `คอมโบแรง +15%/เวล (สูงสุด x${c.comboMaxMul.toFixed(1)})` },
+    { key: 'stunPower', name: 'กระแทกโล่สตั้น', maxLevel: 6, goldenPerLv: 0.03, stunPushPerLv: 5, iconBg: 'bg-violet-600', pipColor: 'bg-violet-500', formatDesc: (c) => `คำทอง ${Math.round(c.goldenChance * 100)}% • ผลักเกจ ${c.stunPushbackPct}%` },
+    { key: 'slow', name: 'แรงกดดันเกราะหนัก', maxLevel: 8, slowPerLv: 0.08, iconBg: 'bg-sky-500', pipColor: 'bg-sky-500', formatDesc: () => 'บอสชาร์จช้าลง +8% ต่อเลเวล' },
+    { key: 'greed', name: 'เหรียญตราเกียรติยศ', maxLevel: 15, greedPerLv: 0.2, iconBg: 'bg-emerald-500', pipColor: 'bg-emerald-500', formatDesc: (c) => `เงินดรอป +20%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` }
+  ],
+  swordsman: [
+    { key: 'atk', name: 'วิถีดาบผ่าพิภพ', maxLevel: null, atkPerLv: 0.22, iconBg: 'bg-rose-600', pipColor: 'bg-rose-600', formatDesc: (c) => `ดาเมจหนัก +22%/เวล (ตอนนี้ x${c.atkMul.toFixed(2)})` },
+    { key: 'crit', name: 'คมดาบสังหาร', maxLevel: 10, critChancePerLv: 0.06, critDmgPerLv: 0.18, iconBg: 'bg-amber-500', pipColor: 'bg-amber-400', formatDesc: (c) => `คริ ${Math.round(c.critChance * 100)}% • แรง x${c.critDmgMul.toFixed(2)}` },
+    { key: 'comboMaster', name: 'เพลงดาบไร้พ่าย', maxLevel: 9, comboPerLv: 0.18, comboCapPerLv: 0.25, iconBg: 'bg-orange-600', pipColor: 'bg-orange-500', formatDesc: (c) => `คอมโบแรง +18%/เวล (สูงสุด x${c.comboMaxMul.toFixed(1)})` },
+    { key: 'stunPower', name: 'คลื่นดาบกระแทก', maxLevel: 5, goldenPerLv: 0.03, stunPushPerLv: 5, iconBg: 'bg-violet-600', pipColor: 'bg-violet-500', formatDesc: (c) => `คำทอง ${Math.round(c.goldenChance * 100)}% • ผลักเกจ ${c.stunPushbackPct}%` },
+    { key: 'slow', name: 'จิตสังหารกดดัน', maxLevel: 6, slowPerLv: 0.08, iconBg: 'bg-sky-500', pipColor: 'bg-sky-500', formatDesc: () => 'บอสชาร์จช้าลง +8% ต่อเลเวล' },
+    { key: 'greed', name: 'ค่าหัวจอมดาบ', maxLevel: 15, greedPerLv: 0.2, iconBg: 'bg-emerald-500', pipColor: 'bg-emerald-500', formatDesc: (c) => `เงินดรอป +20%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` },
+    { key: 'startShield', name: 'เกราะป้องปัด', maxLevel: 3, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `เริ่มพร้อมโล่กันตี ${c.totalStartShields} ครั้ง` },
+    { key: 'maxHp', name: 'ความอึดนักรบ', maxLevel: 5, iconBg: 'bg-red-500', pipColor: 'bg-red-500', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` }
+  ],
+  archer: [
+    { key: 'atk', name: 'ลูกธนูทะลุเกราะ', maxLevel: null, atkPerLv: 0.17, iconBg: 'bg-emerald-600', pipColor: 'bg-emerald-600', formatDesc: (c) => `ดาเมจ +17%/เวล (ตอนนี้ x${c.atkMul.toFixed(2)})` },
+    { key: 'comboMaster', name: 'ยิงรัวต่อเนื่อง', maxLevel: 10, comboPerLv: 0.2, comboCapPerLv: 0.3, iconBg: 'bg-orange-500', pipColor: 'bg-orange-500', formatDesc: (c) => `คอมโบแรง +20%/เวล (สูงสุด x${c.comboMaxMul.toFixed(1)})` },
+    { key: 'crit', name: 'สายตาเหยี่ยว', maxLevel: 11, critChancePerLv: 0.07, critDmgPerLv: 0.14, iconBg: 'bg-amber-500', pipColor: 'bg-amber-400', formatDesc: (c) => `โอกาสคริ ${Math.round(c.critChance * 100)}% • x${c.critDmgMul.toFixed(2)}` },
+    { key: 'slow', name: 'ศรตรึงขา', maxLevel: 10, slowPerLv: 0.1, iconBg: 'bg-sky-500', pipColor: 'bg-sky-500', formatDesc: () => 'บอสชาร์จช้าลง +10% ต่อเลเวล' },
+    { key: 'stunPower', name: 'ศรสะกดวิญญาณ', maxLevel: 6, goldenPerLv: 0.03, stunPushPerLv: 5, iconBg: 'bg-violet-600', pipColor: 'bg-violet-500', formatDesc: (c) => `คำทอง ${Math.round(c.goldenChance * 100)}% • ผลักเกจ ${c.stunPushbackPct}%` },
+    { key: 'greed', name: 'นักล่าสมบัติ', maxLevel: 15, greedPerLv: 0.22, iconBg: 'bg-teal-500', pipColor: 'bg-teal-500', formatDesc: (c) => `เงินดรอป +22%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` },
+    { key: 'startShield', name: 'ผ้าคลุมหลบหลีก', maxLevel: 4, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `หลบกันตีเริ่มต้น ${c.totalStartShields} ครั้ง` },
+    { key: 'maxHp', name: 'หัวใจนักผจญภัย', maxLevel: 4, iconBg: 'bg-red-500', pipColor: 'bg-red-500', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` }
+  ],
+  mage: [
+    { key: 'stunPower', name: 'มหาเวทหยุดเวลา', maxLevel: 9, goldenPerLv: 0.04, stunPushPerLv: 6, iconBg: 'bg-violet-600', pipColor: 'bg-violet-500', formatDesc: (c) => `คำทอง ${Math.round(c.goldenChance * 100)}% • ผลักเกจ ${c.stunPushbackPct}%` },
+    { key: 'slow', name: 'คำสาปเหมันต์', maxLevel: 10, slowPerLv: 0.11, iconBg: 'bg-sky-500', pipColor: 'bg-sky-500', formatDesc: () => 'บอสชาร์จช้าลง +11% ต่อเลเวล' },
+    { key: 'atk', name: 'ศาสตราเวทมนตร์', maxLevel: null, atkPerLv: 0.19, iconBg: 'bg-fuchsia-600', pipColor: 'bg-fuchsia-500', formatDesc: (c) => `ดาเมจเวท +19%/เวล (ตอนนี้ x${c.atkMul.toFixed(2)})` },
+    { key: 'crit', name: 'ระเบิดมานา', maxLevel: 8, critChancePerLv: 0.06, critDmgPerLv: 0.16, iconBg: 'bg-amber-500', pipColor: 'bg-amber-400', formatDesc: (c) => `คริ ${Math.round(c.critChance * 100)}% • x${c.critDmgMul.toFixed(2)}` },
+    { key: 'comboMaster', name: 'ร่ายเวทต่อเนื่อง', maxLevel: 7, comboPerLv: 0.15, comboCapPerLv: 0.2, iconBg: 'bg-orange-500', pipColor: 'bg-orange-500', formatDesc: (c) => `คอมโบแรง +15%/เวล (สูงสุด x${c.comboMaxMul.toFixed(1)})` },
+    { key: 'greed', name: 'แปรธาตุทองคำ', maxLevel: 15, greedPerLv: 0.2, iconBg: 'bg-emerald-500', pipColor: 'bg-emerald-500', formatDesc: (c) => `เงินดรอป +20%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` },
+    { key: 'startShield', name: 'บาเรียมานา', maxLevel: 5, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `เกราะมานาเริ่มต้น ${c.totalStartShields} ครั้ง` },
+    { key: 'maxHp', name: 'พรแห่งดวงดาว', maxLevel: 4, iconBg: 'bg-red-500', pipColor: 'bg-red-500', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` }
+  ],
+  assassin: [
+    { key: 'crit', name: 'จุดตายสังหาร', maxLevel: 12, critChancePerLv: 0.07, critDmgPerLv: 0.22, iconBg: 'bg-amber-500', pipColor: 'bg-amber-400', formatDesc: (c) => `คริ ${Math.round(c.critChance * 100)}% • แรง x${c.critDmgMul.toFixed(2)}` },
+    { key: 'atk', name: 'มีดอาบยาพิษ', maxLevel: null, atkPerLv: 0.18, iconBg: 'bg-cyan-600', pipColor: 'bg-cyan-600', formatDesc: (c) => `ดาเมจ +18%/เวล (ตอนนี้ x${c.atkMul.toFixed(2)})` },
+    { key: 'comboMaster', name: 'เงาซ้อนเร้น', maxLevel: 10, comboPerLv: 0.2, comboCapPerLv: 0.28, iconBg: 'bg-orange-500', pipColor: 'bg-orange-500', formatDesc: (c) => `คอมโบแรง +20%/เวล (สูงสุด x${c.comboMaxMul.toFixed(1)})` },
+    { key: 'stunPower', name: 'ระเบิดควันสตั้น', maxLevel: 6, goldenPerLv: 0.03, stunPushPerLv: 5, iconBg: 'bg-violet-600', pipColor: 'bg-violet-500', formatDesc: (c) => `คำทอง ${Math.round(c.goldenChance * 100)}% • ผลักเกจ ${c.stunPushbackPct}%` },
+    { key: 'slow', name: 'พิษชะลอประสาท', maxLevel: 8, slowPerLv: 0.09, iconBg: 'bg-sky-500', pipColor: 'bg-sky-500', formatDesc: () => 'บอสชาร์จช้าลง +9% ต่อเลเวล' },
+    { key: 'greed', name: 'โจรปล้นคลัง', maxLevel: 15, greedPerLv: 0.25, iconBg: 'bg-emerald-500', pipColor: 'bg-emerald-500', formatDesc: (c) => `เงินดรอป +25%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` },
+    { key: 'startShield', name: 'ร่างแยกเงา', maxLevel: 4, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `ร่างแยกกันตี ${c.totalStartShields} ครั้ง` },
+    { key: 'maxHp', name: 'กายาว่องไว', maxLevel: 4, iconBg: 'bg-red-500', pipColor: 'bg-red-500', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` }
+  ]
+};
+
+export function getHeroSkillMeta(heroClass: HeroClassId, key: SkillKey): HeroSkillMeta {
+  const list = HERO_SKILL_TREES[heroClass] ?? HERO_SKILL_TREES.knight;
+  return list.find((s) => s.key === key) ?? list[0];
+}
+
+export function getSkillUpgradeCost(key: SkillKey, level: number): number {
+  const lv = Math.max(0, Math.floor(level));
+  switch (key) {
+    case 'atk':
+      return Math.round(50 + lv * 45 + Math.pow(lv, 2.25) * 8);
+    case 'crit':
+      return Math.round(80 * Math.pow(1.65, lv));
+    case 'slow':
+      return Math.round(90 * Math.pow(1.75, lv));
+    case 'greed':
+      return Math.round(100 * Math.pow(1.55, lv));
+    case 'startShield':
+      return Math.round(150 * Math.pow(2.2, lv));
+    case 'maxHp':
+      return Math.round(120 * Math.pow(1.95, lv));
+    case 'comboMaster':
+      return Math.round(110 * Math.pow(1.7, lv));
+    case 'stunPower':
+      return Math.round(130 * Math.pow(1.85, lv));
+  }
+}
+
+export function calculateOldFlatSkillsRefund(oldSkills: Record<string, unknown> | null | undefined): number {
+  if (!oldSkills || typeof oldSkills !== 'object') return 0;
+  const keys: SkillKey[] = ['atk', 'crit', 'slow', 'greed', 'startShield', 'maxHp', 'comboMaster', 'stunPower'];
+  let totalRefund = 0;
+  for (const key of keys) {
+    const lv = Math.max(0, Math.min(500, Math.floor(Number(oldSkills[key]) || 0)));
+    for (let i = 0; i < lv; i++) {
+      totalRefund += getSkillUpgradeCost(key, i);
+    }
+  }
+  return totalRefund;
+}

@@ -34,10 +34,18 @@ import {
 import {
   getBossForFloor,
   getHeroClassConfig,
+  getHeroSkillMeta,
+  getSkillUpgradeCost,
+  calculateOldFlatSkillsRefund,
+  createDefaultSkillsByHero,
+  DEFAULT_SKILLS,
   pickBattleWord,
   playRpgSfx,
   BattleWord,
   HeroClassId,
+  PermanentSkills,
+  SkillsByHero,
+  SkillKey,
   WordLengthMode
 } from './bossData';
 
@@ -54,34 +62,14 @@ interface FloatingDmg {
   xOffset: number;
 }
 
-interface PermanentSkills {
-  atk: number;         // +18% damage per level (infinite, polynomial cost)
-  crit: number;        // +6% crit chance & +15% crit dmg per level (max 10)
-  slow: number;        // boss charges +8% slower per level (max 8)
-  greed: number;       // +20% gold drop per level (max 15 -> x4.0)
-  startShield: number; // +1 starting shield (max 5)
-  maxHp: number;       // +1 starting max HP (max 6)
-  comboMaster: number; // +15% combo power & higher combo cap (max 8)
-  stunPower: number;   // +3% golden word chance & +5% stun pushback (max 6)
-}
-
 interface SavedMetaData {
   gold: number;
   bestFloor: number;
-  skills: PermanentSkills;
+  skills?: PermanentSkills;
+  skillsByHero?: SkillsByHero;
+  refundedV2?: boolean;
   heroClass?: HeroClassId;
 }
-
-const DEFAULT_SKILLS: PermanentSkills = {
-  atk: 0,
-  crit: 0,
-  slow: 0,
-  greed: 0,
-  startShield: 0,
-  maxHp: 0,
-  comboMaster: 0,
-  stunPower: 0
-};
 
 const STORAGE_META_KEY = 'pimwai_boss_tower_meta_v2';
 const STORAGE_TUTORIAL_KEY = 'pimwai_boss_tower_tutorial_seen_v1';
@@ -266,8 +254,10 @@ export default function BossTowerGamePage() {
   const [isMetaLoaded, setIsMetaLoaded] = useState<boolean>(false);
   const [gold, setGold] = useState<number>(0);
   const [bestFloor, setBestFloor] = useState<number>(0);
-  const [skills, setSkills] = useState<PermanentSkills>(DEFAULT_SKILLS);
+  const [skillsByHero, setSkillsByHero] = useState<SkillsByHero>(createDefaultSkillsByHero);
+  const [refundNoticeGold, setRefundNoticeGold] = useState<number>(0);
   const [heroClass, setHeroClass] = useState<HeroClassId>('knight');
+  const skills = skillsByHero[heroClass] ?? DEFAULT_SKILLS;
   const [isShopOpen, setIsShopOpen] = useState<boolean>(false);
   const [isHeroModalOpen, setIsHeroModalOpen] = useState<boolean>(false);
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState<boolean>(false);
@@ -360,28 +350,35 @@ export default function BossTowerGamePage() {
 
   const currentBoss = getBossForFloor(floor, difficulty);
 
-  // Derived Permanent Skill + Hero Class Stats (Balanced RPG Economy)
-  const atkMul = (1 + skills.atk * 0.18) * heroConfig.dmgMul;
-  const critChance = Math.min(0.95, 0.12 + skills.crit * 0.06 + heroConfig.critChanceBonus);
-  const critDmgMul = 1.7 + skills.crit * 0.15 + heroConfig.critDmgBonus;
-  const bossSlowMul = Math.pow(1.08, skills.slow);
-  const goldMul = 1 + skills.greed * 0.2;
-  const goldenChance = Math.min(0.6, heroConfig.goldenChance + skills.stunPower * 0.03);
-  const stunPushbackFraction = Math.min(0.85, (heroConfig.stunPushback + skills.stunPower * 5) / 100);
-  const comboStepPerHit = 0.05 * (1 + skills.comboMaster * 0.15);
-  const comboMaxMul = 2.5 + skills.comboMaster * 0.2;
+  // Derived Hero-Specific Skill Stats (Each class has its own skill tree & scaling!)
+  const atkMeta = getHeroSkillMeta(heroClass, 'atk');
+  const critMeta = getHeroSkillMeta(heroClass, 'crit');
+  const slowMeta = getHeroSkillMeta(heroClass, 'slow');
+  const greedMeta = getHeroSkillMeta(heroClass, 'greed');
+  const comboMeta = getHeroSkillMeta(heroClass, 'comboMaster');
+  const stunMeta = getHeroSkillMeta(heroClass, 'stunPower');
+
+  const atkMul = (1 + skills.atk * (atkMeta.atkPerLv ?? 0.18)) * heroConfig.dmgMul;
+  const critChance = Math.min(0.95, 0.12 + skills.crit * (critMeta.critChancePerLv ?? 0.06) + heroConfig.critChanceBonus);
+  const critDmgMul = 1.7 + skills.crit * (critMeta.critDmgPerLv ?? 0.15) + heroConfig.critDmgBonus;
+  const bossSlowMul = Math.pow(1 + (slowMeta.slowPerLv ?? 0.08), skills.slow);
+  const goldMul = 1 + skills.greed * (greedMeta.greedPerLv ?? 0.2);
+  const goldenChance = Math.min(0.65, heroConfig.goldenChance + skills.stunPower * (stunMeta.goldenPerLv ?? 0.03));
+  const stunPushbackFraction = Math.min(0.88, (heroConfig.stunPushback + skills.stunPower * (stunMeta.stunPushPerLv ?? 5)) / 100);
+  const comboStepPerHit = 0.05 * (1 + skills.comboMaster * (comboMeta.comboPerLv ?? 0.15));
+  const comboMaxMul = 2.5 + skills.comboMaster * (comboMeta.comboCapPerLv ?? 0.2);
   const wordLengthMode = heroConfig.wordLengthMode;
   const effectiveBossIntervalMs = Math.round(currentBoss.attackIntervalMs * bossSlowMul);
 
   // Balanced Exponential / Polynomial Upgrade Costs
-  const atkCost = Math.round(50 + skills.atk * 45 + Math.pow(skills.atk, 2.25) * 8);
-  const critCost = Math.round(80 * Math.pow(1.65, skills.crit));
-  const slowCost = Math.round(90 * Math.pow(1.75, skills.slow));
-  const greedCost = Math.round(100 * Math.pow(1.55, skills.greed));
-  const shieldCost = Math.round(150 * Math.pow(2.2, skills.startShield));
-  const maxHpCost = Math.round(120 * Math.pow(1.95, skills.maxHp));
-  const comboCost = Math.round(110 * Math.pow(1.7, skills.comboMaster));
-  const stunCost = Math.round(130 * Math.pow(1.85, skills.stunPower));
+  const atkCost = getSkillUpgradeCost('atk', skills.atk);
+  const critCost = getSkillUpgradeCost('crit', skills.crit);
+  const slowCost = getSkillUpgradeCost('slow', skills.slow);
+  const greedCost = getSkillUpgradeCost('greed', skills.greed);
+  const shieldCost = getSkillUpgradeCost('startShield', skills.startShield);
+  const maxHpCost = getSkillUpgradeCost('maxHp', skills.maxHp);
+  const comboCost = getSkillUpgradeCost('comboMaster', skills.comboMaster);
+  const stunCost = getSkillUpgradeCost('stunPower', skills.stunPower);
 
   const isAccountLoggedInRef = useRef<boolean>(false);
   const isAccountLoadedRef = useRef<boolean>(false);
@@ -391,35 +388,56 @@ export default function BossTowerGamePage() {
   useEffect(() => {
     let localGold = 0;
     let localBest = 0;
-    let localSkills: PermanentSkills = { ...DEFAULT_SKILLS };
+    let localSkillsByHero: SkillsByHero = createDefaultSkillsByHero();
     let localHero: HeroClassId = 'knight';
+    let localRefund = 0;
     const validHeroes: HeroClassId[] = ['knight', 'swordsman', 'archer', 'mage', 'assassin'];
+
+    const sanitizeByHero = (raw: any): SkillsByHero => {
+      const base = createDefaultSkillsByHero();
+      for (const h of validHeroes) {
+        if (raw && typeof raw[h] === 'object') {
+          base[h] = {
+            atk: Math.max(0, Number(raw[h].atk) || 0),
+            crit: Math.max(0, Number(raw[h].crit) || 0),
+            slow: Math.max(0, Number(raw[h].slow) || 0),
+            greed: Math.max(0, Number(raw[h].greed) || 0),
+            startShield: Math.max(0, Number(raw[h].startShield) || 0),
+            maxHp: Math.max(0, Number(raw[h].maxHp) || 0),
+            comboMaster: Math.max(0, Number(raw[h].comboMaster) || 0),
+            stunPower: Math.max(0, Number(raw[h].stunPower) || 0)
+          };
+        }
+      }
+      return base;
+    };
 
     try {
       const raw = localStorage.getItem(STORAGE_META_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<SavedMetaData>;
-        localSkills = {
-          atk: Math.max(0, Number(parsed.skills?.atk) || 0),
-          crit: Math.min(10, Math.max(0, Number(parsed.skills?.crit) || 0)),
-          slow: Math.min(8, Math.max(0, Number(parsed.skills?.slow) || 0)),
-          greed: Math.min(15, Math.max(0, Number(parsed.skills?.greed) || 0)),
-          startShield: Math.min(5, Math.max(0, Number(parsed.skills?.startShield) || 0)),
-          maxHp: Math.min(6, Math.max(0, Number(parsed.skills?.maxHp) || 0)),
-          comboMaster: Math.min(8, Math.max(0, Number(parsed.skills?.comboMaster) || 0)),
-          stunPower: Math.min(6, Math.max(0, Number(parsed.skills?.stunPower) || 0))
-        };
         localHero = parsed.heroClass && validHeroes.includes(parsed.heroClass) ? parsed.heroClass : 'knight';
         localGold = Math.max(0, Number(parsed.gold) || 0);
         localBest = Math.max(0, Number(parsed.bestFloor) || 0);
 
+        if (parsed.skillsByHero && parsed.refundedV2) {
+          localSkillsByHero = sanitizeByHero(parsed.skillsByHero);
+        } else if (parsed.skills) {
+          // One-time local refund of old shared skills -> 100% Gold back!
+          localRefund = calculateOldFlatSkillsRefund(parsed.skills as unknown as Record<string, unknown>);
+          localGold += localRefund;
+          localSkillsByHero = createDefaultSkillsByHero();
+        }
+
+        const activeHeroSkills = localSkillsByHero[localHero];
         const loadedHeroCfg = getHeroClassConfig(localHero);
         setGold(localGold);
         setBestFloor(localBest);
-        setSkills(localSkills);
+        setSkillsByHero(localSkillsByHero);
         setHeroClass(localHero);
-        setPlayerHp(Math.max(2, 5 + localSkills.maxHp + loadedHeroCfg.hpBonus));
-        setShields(localSkills.startShield + loadedHeroCfg.shieldBonus);
+        if (localRefund > 0) setRefundNoticeGold(localRefund);
+        setPlayerHp(Math.max(2, 5 + activeHeroSkills.maxHp + loadedHeroCfg.hpBonus));
+        setShields(activeHeroSkills.startShield + loadedHeroCfg.shieldBonus);
       }
       if (!localStorage.getItem(STORAGE_TUTORIAL_KEY)) {
         setIsTutorialOpen(true);
@@ -438,38 +456,39 @@ export default function BossTowerGamePage() {
         isAccountLoggedInRef.current = Boolean(resData.isLoggedIn);
         if (resData.isLoggedIn && resData.data) {
           const srv = resData.data;
-          const srvSkills: PermanentSkills = {
-            atk: Math.max(0, Number(srv.skills?.atk) || 0),
-            crit: Math.min(10, Math.max(0, Number(srv.skills?.crit) || 0)),
-            slow: Math.min(8, Math.max(0, Number(srv.skills?.slow) || 0)),
-            greed: Math.min(15, Math.max(0, Number(srv.skills?.greed) || 0)),
-            startShield: Math.min(5, Math.max(0, Number(srv.skills?.startShield) || 0)),
-            maxHp: Math.min(6, Math.max(0, Number(srv.skills?.maxHp) || 0)),
-            comboMaster: Math.min(8, Math.max(0, Number(srv.skills?.comboMaster) || 0)),
-            stunPower: Math.min(6, Math.max(0, Number(srv.skills?.stunPower) || 0))
-          };
-          const srvTotalSkillLevels = Object.values(srvSkills).reduce((a, b) => a + b, 0);
-          const localTotalSkillLevels = Object.values(localSkills).reduce((a, b) => a + b, 0);
+          const srvByHero = sanitizeByHero(srv.skillsByHero);
+          const srvTotalSkillLevels = Object.values(srvByHero).reduce(
+            (sum, hSkills) => sum + Object.values(hSkills).reduce((a, b) => a + b, 0),
+            0
+          );
+          const localTotalSkillLevels = Object.values(localSkillsByHero).reduce(
+            (sum, hSkills) => sum + Object.values(hSkills).reduce((a, b) => a + b, 0),
+            0
+          );
           const srvGold = Math.max(0, Number(srv.gold) || 0);
+          const srvRefund = Math.max(0, Number(srv.refundedGold) || 0);
           const srvBest = Math.max(0, Number(srv.bestFloor) || 0);
           const srvHero: HeroClassId = validHeroes.includes(srv.heroClass) ? srv.heroClass : 'knight';
 
-          // If server has existing progress, use account cloud save (keep max bestFloor)
+          if (srvRefund > 0) {
+            setRefundNoticeGold(srvRefund);
+          }
+
           if (srvGold > 0 || srvTotalSkillLevels > 0 || srvBest > localBest) {
             const mergedBest = Math.max(srvBest, localBest);
             const useHero = srvTotalSkillLevels > 0 || srvGold > 0 ? srvHero : localHero;
-            const useSkills = srvTotalSkillLevels > 0 || srvGold > 0 ? srvSkills : localSkills;
+            const useByHero = srvTotalSkillLevels > 0 || srvGold > 0 ? srvByHero : localSkillsByHero;
             const useGold = srvTotalSkillLevels > 0 || srvGold > 0 ? srvGold : localGold;
+            const activeSkills = useByHero[useHero];
             const heroCfg = getHeroClassConfig(useHero);
 
             setGold(useGold);
             setBestFloor(mergedBest);
-            setSkills(useSkills);
+            setSkillsByHero(useByHero);
             setHeroClass(useHero);
-            setPlayerHp(Math.max(2, 5 + useSkills.maxHp + heroCfg.hpBonus));
-            setShields(useSkills.startShield + heroCfg.shieldBonus);
+            setPlayerHp(Math.max(2, 5 + activeSkills.maxHp + heroCfg.hpBonus));
+            setShields(activeSkills.startShield + heroCfg.shieldBonus);
           } else if (localGold > 0 || localTotalSkillLevels > 0 || localBest > 0) {
-            // First-time cloud sync: push local progress up to the user's account DB
             fetch('/api/boss-tower/save', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -477,7 +496,7 @@ export default function BossTowerGamePage() {
                 gold: localGold,
                 bestFloor: Math.max(1, localBest),
                 heroClass: localHero,
-                skills: localSkills
+                skillsByHero: localSkillsByHero
               })
             }).catch(() => {});
           }
@@ -489,7 +508,7 @@ export default function BossTowerGamePage() {
               gold: localGold,
               bestFloor: Math.max(1, localBest),
               heroClass: localHero,
-              skills: localSkills
+              skillsByHero: localSkillsByHero
             })
           }).catch(() => {});
         }
@@ -519,7 +538,13 @@ export default function BossTowerGamePage() {
   useEffect(() => {
     if (!isMetaLoaded) return;
     try {
-      const payload: SavedMetaData = { gold, bestFloor, skills, heroClass };
+      const payload: SavedMetaData = {
+        gold,
+        bestFloor,
+        skillsByHero,
+        refundedV2: true,
+        heroClass
+      };
       localStorage.setItem(STORAGE_META_KEY, JSON.stringify(payload));
     } catch {
       // ignore
@@ -535,12 +560,12 @@ export default function BossTowerGamePage() {
             gold,
             bestFloor: Math.max(1, bestFloor),
             heroClass,
-            skills
+            skillsByHero
           })
         }).catch(() => {});
       }, 900);
     }
-  }, [gold, bestFloor, skills, heroClass, isMetaLoaded]);
+  }, [gold, bestFloor, skillsByHero, heroClass, isMetaLoaded]);
 
   const spawnFloatingText = useCallback(
     (
@@ -671,47 +696,33 @@ export default function BossTowerGamePage() {
     [floor, heroClass, difficulty, liveWpm]
   );
 
-  // Buy Permanent Skill (only allowed before starting a run or on gameover!)
-  const buySkill = (type: keyof PermanentSkills) => {
+  // Buy Permanent Skill for the currently selected Hero (only allowed before starting a run or on gameover!)
+  const buySkill = (type: SkillKey) => {
     if (phase === 'playing') return;
 
-    let cost = 0;
-    let canBuy = false;
-    if (type === 'atk') { cost = atkCost; canBuy = gold >= cost; }
-    else if (type === 'crit') { cost = critCost; canBuy = gold >= cost && skills.crit < 10; }
-    else if (type === 'slow') { cost = slowCost; canBuy = gold >= cost && skills.slow < 8; }
-    else if (type === 'greed') { cost = greedCost; canBuy = gold >= cost && skills.greed < 15; }
-    else if (type === 'startShield') { cost = shieldCost; canBuy = gold >= cost && skills.startShield < 5; }
-    else if (type === 'maxHp') { cost = maxHpCost; canBuy = gold >= cost && skills.maxHp < 6; }
-    else if (type === 'comboMaster') { cost = comboCost; canBuy = gold >= cost && skills.comboMaster < 8; }
-    else if (type === 'stunPower') { cost = stunCost; canBuy = gold >= cost && skills.stunPower < 6; }
+    const meta = getHeroSkillMeta(heroClass, type);
+    const currentLv = skills[type];
+    const cost = getSkillUpgradeCost(type, currentLv);
+    const underCap = meta.maxLevel === null || currentLv < meta.maxLevel;
+    if (!underCap || gold < cost) return;
 
-    if (!canBuy) return;
-
-    const nextLevel = skills[type] + 1;
-    const nextSkills = { ...skills, [type]: nextLevel };
+    const nextLevel = currentLv + 1;
+    const nextHeroSkills: PermanentSkills = { ...skills, [type]: nextLevel };
     setGold((g) => g - cost);
-    setSkills(nextSkills);
+    setSkillsByHero((prev) => ({
+      ...prev,
+      [heroClass]: nextHeroSkills
+    }));
     if (phase === 'ready') {
-      setPlayerHp(Math.max(2, 5 + nextSkills.maxHp + heroConfig.hpBonus));
-      setShields(nextSkills.startShield + heroConfig.shieldBonus);
+      setPlayerHp(Math.max(2, 5 + nextHeroSkills.maxHp + heroConfig.hpBonus));
+      setShields(nextHeroSkills.startShield + heroConfig.shieldBonus);
     }
     if (sfxEnabled) playRpgSfx('shield_block');
 
-    const skillNames: Record<keyof PermanentSkills, string> = {
-      atk: 'พลังโจมตี',
-      crit: 'คริติคอล',
-      slow: 'สโลว์บอส',
-      greed: 'คูณเงินดรอป',
-      startShield: 'โล่เริ่มต้น',
-      maxHp: 'พลังชีวิตสูงสุด',
-      comboMaster: 'คอมโบคลั่ง',
-      stunPower: 'พลังสตั้น'
-    };
     logBossTowerEvent({
       action: 'upgrade_skill',
       goldAmount: -cost,
-      detail: `อัปเกรด ${skillNames[type]} เป็น Lv.${nextLevel} (-${cost.toLocaleString()}G)`
+      detail: `[${heroConfig.name}] อัปเกรด ${meta.name} เป็น Lv.${nextLevel} (-${cost.toLocaleString()}G)`
     });
   };
 
@@ -2121,9 +2132,10 @@ export default function BossTowerGamePage() {
         />
       )}
 
-      {/* === PERMANENT SKILL UPGRADE MODAL (PIXEL RPG GUILD) === */}
+      {/* === PERMANENT SKILL UPGRADE MODAL (CLASS-SPECIFIC PIXEL RPG GUILD) === */}
       {isShopOpen && (
         <PixelSkillShopModal
+          heroClass={heroClass}
           gold={gold}
           skills={skills}
           atkMul={atkMul}
@@ -2143,8 +2155,12 @@ export default function BossTowerGamePage() {
           maxHpCost={maxHpCost}
           comboCost={comboCost}
           stunCost={stunCost}
+          refundNoticeGold={refundNoticeGold}
           onBuySkill={buySkill}
-          onClose={() => setIsShopOpen(false)}
+          onClose={() => {
+            setIsShopOpen(false);
+            setRefundNoticeGold(0);
+          }}
         />
       )}
 

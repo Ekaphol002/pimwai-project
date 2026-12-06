@@ -4,20 +4,15 @@ import React from 'react';
 import { X } from 'lucide-react';
 import BossAvatar from './BossAvatar';
 import PixelKnight from './PixelKnight';
-import { HERO_CLASSES, getHeroClassConfig, type HeroClassId, type MonsterSpriteId } from './bossData';
-
-type SkillKey = 'atk' | 'crit' | 'slow' | 'greed' | 'startShield' | 'maxHp' | 'comboMaster' | 'stunPower';
-
-interface PermanentSkills {
-  atk: number;
-  crit: number;
-  slow: number;
-  greed: number;
-  startShield: number;
-  maxHp: number;
-  comboMaster: number;
-  stunPower: number;
-}
+import {
+  HERO_CLASSES,
+  HERO_SKILL_TREES,
+  getHeroClassConfig,
+  type HeroClassId,
+  type MonsterSpriteId,
+  type PermanentSkills,
+  type SkillKey
+} from './bossData';
 
 /* ================= CRISP 12x12 PIXEL SKILL ICONS ================= */
 function PixelSkillIcon({ type }: { type: SkillKey | 'coin' | 'anvil' | 'skull' | 'bolt' | 'target' | 'sword' | 'replay' }) {
@@ -276,6 +271,7 @@ function PixelGameOverBannerBg() {
 
 /* ================= 1. PERMANENT SKILL SHOP MODAL ================= */
 interface PixelSkillShopModalProps {
+  heroClass: HeroClassId;
   gold: number;
   skills: PermanentSkills;
   atkMul: number;
@@ -295,11 +291,13 @@ interface PixelSkillShopModalProps {
   maxHpCost: number;
   comboCost: number;
   stunCost: number;
+  refundNoticeGold?: number;
   onBuySkill: (key: SkillKey) => void;
   onClose: () => void;
 }
 
 export function PixelSkillShopModal({
+  heroClass,
   gold,
   skills,
   atkMul,
@@ -319,100 +317,42 @@ export function PixelSkillShopModal({
   maxHpCost,
   comboCost,
   stunCost,
+  refundNoticeGold = 0,
   onBuySkill,
   onClose
 }: PixelSkillShopModalProps) {
-  const skillItems: Array<{
-    key: SkillKey;
-    name: string;
-    level: number;
-    maxLevel: number | null;
-    desc: string;
-    cost: number;
-    iconBg: string;
-    pipColor: string;
-  }> = [
-    {
-      key: 'atk',
-      name: 'พลังโจมตี',
-      level: skills.atk,
-      maxLevel: null,
-      desc: `ดาเมจ +18%/เวล (ตอนนี้ x${atkMul.toFixed(2)})`,
-      cost: atkCost,
-      iconBg: 'bg-rose-500',
-      pipColor: 'bg-rose-500'
-    },
-    {
-      key: 'crit',
-      name: 'คริติคอล',
-      level: skills.crit,
-      maxLevel: 10,
-      desc: `คริ ${Math.round(critChance * 100)}% • x${critDmgMul.toFixed(2)}`,
-      cost: critCost,
-      iconBg: 'bg-amber-500',
-      pipColor: 'bg-amber-400'
-    },
-    {
-      key: 'comboMaster',
-      name: 'คอมโบคลั่ง',
-      level: skills.comboMaster,
-      maxLevel: 8,
-      desc: `คอมโบแรงขึ้น +15%/เวล (สูงสุด x${comboMaxMul.toFixed(1)})`,
-      cost: comboCost,
-      iconBg: 'bg-orange-500',
-      pipColor: 'bg-orange-500'
-    },
-    {
-      key: 'stunPower',
-      name: 'พลังสตั้น',
-      level: skills.stunPower,
-      maxLevel: 6,
-      desc: `คำทอง ${Math.round(goldenChance * 100)}% • ผลักเกจ ${stunPushbackPct}%`,
-      cost: stunCost,
-      iconBg: 'bg-violet-600',
-      pipColor: 'bg-violet-500'
-    },
-    {
-      key: 'slow',
-      name: 'สโลว์บอส',
-      level: skills.slow,
-      maxLevel: 8,
-      desc: 'บอสชาร์จช้าลง +8% ต่อเลเวล',
-      cost: slowCost,
-      iconBg: 'bg-sky-500',
-      pipColor: 'bg-sky-500'
-    },
-    {
-      key: 'greed',
-      name: 'คูณเงินดรอป',
-      level: skills.greed,
-      maxLevel: 15,
-      desc: `เงินดรอป +20%/เวล (ตอนนี้ x${goldMul.toFixed(1)})`,
-      cost: greedCost,
-      iconBg: 'bg-emerald-500',
-      pipColor: 'bg-emerald-500'
-    },
-    {
-      key: 'startShield',
-      name: 'โล่เริ่มต้น',
-      level: skills.startShield,
-      maxLevel: 5,
-      desc: `เริ่มพร้อมโล่กันตี ${totalStartShields} ครั้ง`,
-      cost: shieldCost,
-      iconBg: 'bg-indigo-500',
-      pipColor: 'bg-indigo-500'
-    },
-    {
-      key: 'maxHp',
-      name: 'พลังชีวิตสูงสุด',
-      level: skills.maxHp,
-      maxLevel: 6,
-      desc: `หัวใจเริ่มต้น +1 (ตอนนี้ ${playerMaxHp} ดวง)`,
-      cost: maxHpCost,
-      iconBg: 'bg-red-500',
-      pipColor: 'bg-red-500'
-    }
-  ];
+  const heroCfg = getHeroClassConfig(heroClass);
+  const costMap: Record<SkillKey, number> = {
+    atk: atkCost,
+    crit: critCost,
+    slow: slowCost,
+    greed: greedCost,
+    startShield: shieldCost,
+    maxHp: maxHpCost,
+    comboMaster: comboCost,
+    stunPower: stunCost
+  };
+
+  const skillItems = HERO_SKILL_TREES[heroClass].map((meta) => ({
+    key: meta.key,
+    name: meta.name,
+    level: skills[meta.key],
+    maxLevel: meta.maxLevel,
+    desc: meta.formatDesc({
+      atkMul,
+      critChance,
+      critDmgMul,
+      goldMul,
+      goldenChance,
+      stunPushbackPct,
+      comboMaxMul,
+      playerMaxHp,
+      totalStartShields
+    }),
+    cost: costMap[meta.key],
+    iconBg: meta.iconBg,
+    pipColor: meta.pipColor
+  }));
 
   return (
     <div
@@ -432,15 +372,20 @@ export function PixelSkillShopModal({
 
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center border-2 border-slate-900 bg-amber-400 p-2 shadow-[2px_2px_0_#0f172a]">
-                <PixelSkillIcon type="anvil" />
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center border-2 border-slate-900 bg-sky-300 p-1 shadow-[2px_2px_0_#0f172a]">
+                <PixelKnight heroClass={heroClass} isDashing={false} isHurt={false} sizeClass="w-10 h-10" disableIdle />
               </div>
               <div>
-                <h2 className="text-lg sm:text-xl font-black tracking-wide text-white [text-shadow:0_2px_0_#0f172a]">
-                  อัปเกรดสกิลถาวร
-                </h2>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg sm:text-xl font-black tracking-wide text-white [text-shadow:0_2px_0_#0f172a]">
+                    สกิลอาชีพ: {heroCfg.name}
+                  </h2>
+                  <span className={`${heroCfg.badgeBg} border border-slate-900 px-2 py-0.5 text-[10px] font-black text-white shadow-[1px_1px_0_#0f172a]`}>
+                    {heroCfg.roleTag}
+                  </span>
+                </div>
                 <p className="text-xs font-semibold text-slate-200 [text-shadow:0_1px_0_#0f172a]">
-                  สกิลและเหรียญจะอยู่ถาวรเมื่อเริ่มรอบใหม่
+                  สกิลอัปแยกเฉพาะตัวละครนี้ • เหรียญทองใช้ร่วมกันทุกอาชีพ
                 </p>
               </div>
             </div>
@@ -466,13 +411,18 @@ export function PixelSkillShopModal({
 
         {/* === PIXEL GRID SKILL BODY === */}
         <div
-          className="p-4 sm:p-6"
+          className="p-4 sm:p-6 space-y-3.5"
           style={{
             backgroundImage:
               'radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px)',
             backgroundSize: '12px 12px'
           }}
         >
+          {refundNoticeGold > 0 && (
+            <div className="flex items-center justify-between gap-2 border-2 border-amber-700 bg-amber-100 px-3.5 py-2 text-xs font-black text-amber-950 shadow-[2px_2px_0_#92400e]">
+              <span>ระบบคืนเงินอัปเกรดสกิลเดิมให้แล้ว +{refundNoticeGold.toLocaleString()}G! เลือกอัปสกิลประจำตัวละครที่ชอบได้เลย</span>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {skillItems.map((item) => {
               const isMax = item.maxLevel !== null && item.level >= item.maxLevel;

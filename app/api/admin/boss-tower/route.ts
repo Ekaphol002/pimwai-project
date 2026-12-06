@@ -135,19 +135,24 @@ export async function GET() {
         eventsToday: Number(s.events_today || 0)
       },
       players: playerRows.map((r) => {
-        let parsedSkills: Record<string, number> = {};
+        let parsedRaw: any = {};
         try {
-          parsedSkills = JSON.parse(r.skillsJson || '{}') || {};
+          parsedRaw = JSON.parse(r.skillsJson || '{}') || {};
         } catch {
-          parsedSkills = {};
+          parsedRaw = {};
         }
+        const activeHero = r.heroClass || 'knight';
+        const parsedSkills: Record<string, number> =
+          parsedRaw?.version === 2 && parsedRaw?.byHero
+            ? parsedRaw.byHero[activeHero] || {}
+            : parsedRaw;
         return {
           userId: r.userId,
           displayName: r.username || r.name || 'User',
           email: r.email,
           image: r.image,
           bestFloor: Number(r.bestFloor || 1),
-          heroClass: r.heroClass || 'knight',
+          heroClass: activeHero,
           bestWpm: Number(r.bestWpm || 0),
           difficulty: r.difficulty || 'normal',
           gold: Number(r.gold || 0),
