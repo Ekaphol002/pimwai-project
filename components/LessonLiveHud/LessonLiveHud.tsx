@@ -88,21 +88,24 @@ export default function LessonLiveHud({
   const currentSoundObj = KEYBOARD_SOUNDS.find((s) => s.id === selectedKbSound) || KEYBOARD_SOUNDS[1];
 
   return (
-    <div className="w-full max-w-3xl px-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11px] text-gray-500 select-none">
-      {/* 1. Compact Progress Bar (แสดงเฉพาะโหมดบทเรียน ส่วนโหมดทดสอบใช้หลอดลดเวลาติด Navbar แทน) */}
+    <div className="w-full max-w-5xl px-1 flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-gray-500 select-none">
+      {/* 1. Slim Progress Bar expanding in the same row to match box width */}
       {!isTestMode && (
-        <div className="flex items-center gap-2">
-          <div className="w-24 sm:w-32 h-1.5 bg-gray-200 rounded-full overflow-hidden">
+        <div className="flex-1 min-w-[140px] flex items-center gap-2.5">
+          <div className="flex-1 h-1 bg-gray-200 rounded-full overflow-hidden">
             <div
               className="h-full bg-[#5cb5db] rounded-full transition-all duration-150"
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <span className="font-mono font-semibold text-gray-500">
+          <span className="font-mono font-semibold text-gray-500 shrink-0">
             {Math.min(completedChars, safeTotal)}/{safeTotal}
           </span>
         </div>
       )}
+
+      {/* Stats & Sound Items (same single row) */}
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 shrink-0">
 
       {/* 2. Live Timer */}
       <div className="flex items-center gap-1 font-mono font-semibold text-gray-600">
@@ -199,6 +202,7 @@ export default function LessonLiveHud({
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

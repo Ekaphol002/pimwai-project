@@ -144,7 +144,7 @@ export default function PracticeNavbar({
       {/* หลอดความคืบหน้าของบทเรียน: ผ่านแล้ว = สีเขียวกดได้, ยังไม่ผ่าน = สีเทากดไม่ได้ */}
       {!timer && totalScreens > 0 && (
         <div
-          className="w-full h-2 bg-gray-200 flex z-40"
+          className="w-full h-1 bg-gray-200 flex z-40"
           title={`ความคืบหน้าบทเรียน ${currentScreen}/${totalScreens} ด่าน`}
         >
           {Array.from({ length: totalScreens }, (_, idx) => {
