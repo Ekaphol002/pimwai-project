@@ -78,6 +78,8 @@ export default function PixelKnight({
   const isIdle =
     !disableIdle && !isActivelyCharging && !isDashing && !isMissing && !isHurt && !isBlocking && !isDefeated;
 
+  const isRangedHero = heroClass === 'archer' || heroClass === 'mage';
+
   return (
     <div
       style={chargeBodyStyle}
@@ -87,7 +89,9 @@ export default function PixelKnight({
           : isHurt
             ? '-translate-x-3 -rotate-6'
             : isDashing || isMissing
-              ? 'rotate-6 scale-105'
+              ? isRangedHero
+                ? 'scale-105'
+                : 'rotate-6 scale-105'
               : isBlocking
                 ? 'scale-105'
                 : ''
@@ -194,41 +198,55 @@ export default function PixelKnight({
             <rect x="36" y="13" width="2" height="2" fill="#fde047" />
           </svg>
         ) : heroClass === 'assassin' ? (
-          /* Twin Shadow X-Cross Blade Slash */
+          /* Razor-Sharp Twin Shadow Crescent Flurry + Crimson-Cyan Afterimage */
           <svg
-            viewBox="0 0 20 20"
+            viewBox="0 0 28 24"
             shapeRendering="crispEdges"
-            className={`pointer-events-none absolute -right-14 -top-1 z-30 animate-pixel-slash ${
-              !isMissing && isCritSlash ? 'w-26 h-26' : 'w-22 h-22'
+            className={`pointer-events-none absolute -right-20 -top-3 z-30 animate-pixel-slash ${
+              !isMissing && isCritSlash ? 'w-32 h-28' : 'w-28 h-24'
             } ${isMissing ? 'opacity-70' : 'opacity-100'}`}
           >
-            {/* Outer shadow-violet glow */}
-            <rect x="1" y="1" width="4" height="4" fill="#7c3aed" />
-            <rect x="15" y="1" width="4" height="4" fill="#7c3aed" />
-            <rect x="1" y="15" width="4" height="4" fill="#7c3aed" />
-            <rect x="15" y="15" width="4" height="4" fill="#7c3aed" />
-            {/* Crisp cyan/gold X blades */}
-            <rect x="2" y="2" width="3" height="3" fill={slashOuterColor} />
-            <rect x="5" y="5" width="3" height="3" fill={slashInnerColor} />
-            <rect x="8" y="8" width="4" height="4" fill={slashCoreColor} />
-            <rect x="12" y="12" width="3" height="3" fill={slashInnerColor} />
-            <rect x="15" y="15" width="3" height="3" fill={slashOuterColor} />
-            <rect x="15" y="2" width="3" height="3" fill={slashOuterColor} />
-            <rect x="12" y="5" width="3" height="3" fill={slashInnerColor} />
-            <rect x="5" y="12" width="3" height="3" fill={slashInnerColor} />
-            <rect x="2" y="15" width="3" height="3" fill={slashOuterColor} />
+            {/* Upper sweeping shadow-violet + cyan razor arc */}
+            <rect x="2" y="2" width="5" height="1" fill="#7c3aed" />
+            <rect x="6" y="3" width="6" height="2" fill="#e11d48" />
+            <rect x="11" y="4" width="6" height="2" fill={slashOuterColor} />
+            <rect x="16" y="6" width="5" height="2" fill={slashOuterColor} />
+            <rect x="20" y="8" width="4" height="3" fill={slashInnerColor} />
+            <rect x="23" y="10" width="3" height="3" fill="#ffffff" />
+            {/* Razor white highlight inside upper arc */}
+            <rect x="9" y="4" width="5" height="1" fill={slashInnerColor} />
+            <rect x="14" y="5" width="5" height="1" fill="#ffffff" />
+            <rect x="18" y="7" width="4" height="1" fill="#ffffff" />
+            <rect x="21" y="9" width="3" height="2" fill="#ffffff" />
+
+            {/* Lower counter-slash arc (criss-cross phantom cut) */}
+            <rect x="1" y="20" width="5" height="1" fill="#7c3aed" />
+            <rect x="5" y="18" width="6" height="2" fill="#be123c" />
+            <rect x="10" y="16" width="7" height="2" fill={slashOuterColor} />
+            <rect x="16" y="14" width="6" height="2" fill={slashInnerColor} />
+            <rect x="20" y="12" width="5" height="2" fill="#ffffff" />
+            {/* Razor white highlight inside lower arc */}
+            <rect x="9" y="17" width="5" height="1" fill={slashInnerColor} />
+            <rect x="14" y="15" width="5" height="1" fill="#ffffff" />
+
+            {/* Speed lines & Shadow Sparks */}
+            <rect x="0" y="11" width="9" height="1" fill={slashInnerColor} opacity="0.7" />
+            <rect x="3" y="13" width="7" height="1" fill="#a855f7" opacity="0.7" />
+            <rect x="25" y="6" width="2" height="2" fill={isCritSlash ? '#fde047' : '#38bdf8'} />
+            <rect x="24" y="16" width="2" height="2" fill="#f43f5e" />
+            <rect x="13" y="10" width="2" height="2" fill="#ffffff" />
           </svg>
         ) : (
-          /* Crescent Sword Slash (Knight normal, Swordsman giant heavy wave!) */
+          /* Crescent Sword Slash (Knight heroic wave, Swordsman giant heavy wave!) */
           <svg
             viewBox="0 0 16 20"
             shapeRendering="crispEdges"
-            className={`pointer-events-none absolute -right-11 -top-1 z-30 animate-pixel-slash ${
+            className={`pointer-events-none absolute -right-16 -top-2 z-30 animate-pixel-slash ${
               heroClass === 'swordsman'
-                ? 'w-22 h-28'
+                ? 'w-24 h-30'
                 : !isMissing && isCritSlash
-                  ? 'w-20 h-26'
-                  : 'w-16 h-22'
+                  ? 'w-22 h-28'
+                  : 'w-20 h-24'
             } ${isMissing ? 'opacity-75' : 'opacity-100'}`}
           >
             <rect x="3" y="1" width="4" height="2" fill={slashOuterColor} />
@@ -261,15 +279,24 @@ export default function PixelKnight({
           isHurt ? 'pixel-hit-red' : ''
         } ${isIdle ? 'animate-pixel-idle-hero' : ''}`}
       >
-        {/* ================= 1. KNIGHT (อัศวิน) ================= */}
+        {/* ================= 1. ROYAL KNIGHT (อัศวินเกราะเงิน) ================= */}
         {heroClass === 'knight' && (
           <>
+            {/* Flowing Crimson Royal Cape behind back */}
+            <rect x="2" y="8" width="4" height="5" fill="#b91c1c" />
+            <rect x="1" y="10" width="3" height="5" fill="#dc2626" />
+            <rect x="2" y="14" width="3" height="2" fill="#991b1b" />
+            <rect x="0" y="12" width="2" height="3" fill="#ef4444" />
+
+            {/* Radiant Royal Broadsword */}
             {showSlash ? (
               <g>
-                <rect x="12" y="8" width="6" height="1" fill={isMissing ? '#cbd5e1' : isCritSlash ? '#fef08a' : '#ffffff'} />
-                <rect x="13" y="9" width="5" height="1" fill={isMissing ? '#94a3b8' : isCritSlash ? '#facc15' : '#cbd5e1'} />
-                <rect x="11" y="7" width="1" height="4" fill="#facc15" />
-                <rect x="9" y="8" width="2" height="2" fill="#92400e" />
+                <rect x="11" y="7" width="8" height="1" fill={isMissing ? '#cbd5e1' : isCritSlash ? '#fef08a' : '#ffffff'} />
+                <rect x="12" y="8" width="8" height="1" fill={isMissing ? '#94a3b8' : isCritSlash ? '#f59e0b' : '#38bdf8'} />
+                <rect x="11" y="9" width="7" height="1" fill={isMissing ? '#94a3b8' : isCritSlash ? '#facc15' : '#cbd5e1'} />
+                <rect x="10" y="6" width="1" height="5" fill="#facc15" />
+                <rect x="8" y="8" width="2" height="2" fill="#78350f" />
+                <rect x="7" y="8" width="1" height="2" fill="#38bdf8" />
               </g>
             ) : (
               <g
@@ -281,57 +308,85 @@ export default function PixelKnight({
               >
                 <rect
                   x="2"
-                  y="2"
+                  y="1"
                   width="1"
-                  height="7"
-                  fill={isFullCharge ? (isChargingGolden ? '#fef08a' : '#ffffff') : clampedCharge >= 0.5 ? (isChargingGolden ? '#fde047' : '#e0f2fe') : '#e2e8f0'}
+                  height="8"
+                  fill={isFullCharge ? (isChargingGolden ? '#fef08a' : '#ffffff') : clampedCharge >= 0.5 ? (isChargingGolden ? '#fde047' : '#e0f2fe') : '#f8fafc'}
                 />
                 <rect
                   x="3"
-                  y="3"
+                  y="2"
                   width="1"
-                  height="6"
-                  fill={isFullCharge ? (isChargingGolden ? '#f59e0b' : '#38bdf8') : clampedCharge >= 0.5 ? (isChargingGolden ? '#facc15' : '#7dd3fc') : '#cbd5e1'}
+                  height="7"
+                  fill={isFullCharge ? (isChargingGolden ? '#f59e0b' : '#38bdf8') : clampedCharge >= 0.5 ? (isChargingGolden ? '#facc15' : '#7dd3fc') : '#94a3b8'}
                 />
                 <rect x="1" y="9" width="4" height="1" fill="#facc15" />
-                <rect x="2" y="10" width="1" height="2" fill="#92400e" />
+                <rect x="2" y="10" width="1" height="2" fill="#78350f" />
+                <rect x="2" y="12" width="1" height="1" fill="#38bdf8" />
               </g>
             )}
-            <rect x="6" y="2" width="6" height="2" fill="#78350f" />
-            <rect x="5" y="3" width="2" height="2" fill="#92400e" />
-            <rect x="11" y="3" width="2" height="2" fill="#78350f" />
-            <rect x="6" y="4" width="6" height="4" fill="#fed7aa" />
+
+            {/* Crimson Helmet Plume (Crest) */}
+            <rect x="7" y="0" width="4" height="1" fill="#ef4444" />
+            <rect x="5" y="1" width="6" height="1" fill="#dc2626" />
+            <rect x="4" y="2" width="3" height="1" fill="#b91c1c" />
+
+            {/* Polished Steel Visored Helmet with Gold Trim */}
+            <rect x="6" y="2" width="6" height="2" fill="#e2e8f0" />
+            <rect x="7" y="2" width="4" height="1" fill="#ffffff" />
+            <rect x="5" y="3" width="8" height="4" fill="#cbd5e1" />
+            <rect x="6" y="3" width="6" height="1" fill="#facc15" />
+            <rect x="12" y="4" width="1" height="3" fill="#94a3b8" />
+            <rect x="5" y="4" width="1" height="3" fill="#94a3b8" />
+            {/* Dark Visor Slit + Glowing Hero Eyes */}
+            <rect x="6" y="5" width="6" height="2" fill="#0f172a" />
             {isDefeated ? (
               <>
-                <rect x="7" y="5" width="2" height="1" fill="#0f172a" />
-                <rect x="10" y="5" width="2" height="1" fill="#0f172a" />
+                <rect x="7" y="5" width="2" height="1" fill="#64748b" />
+                <rect x="10" y="5" width="2" height="1" fill="#64748b" />
               </>
             ) : (
               <>
-                <rect x="7" y="5" width="1" height="2" fill="#0f172a" />
-                <rect x="10" y="5" width="1" height="2" fill="#0f172a" />
+                <rect x="7" y="5" width="1" height="1" fill="#38bdf8" />
+                <rect x="10" y="5" width="2" height="1" fill="#38bdf8" />
               </>
             )}
+            {/* Chin Guard */}
+            <rect x="6" y="7" width="6" height="1" fill="#94a3b8" />
+
+            {/* Royal Plate Armor + Steel Pauldrons + Gold Cross Tabard */}
             <rect x="5" y="8" width="8" height="5" fill="#1d4ed8" />
+            <rect x="4" y="8" width="2" height="3" fill="#e2e8f0" />
+            <rect x="4" y="8" width="2" height="1" fill="#facc15" />
+            <rect x="12" y="8" width="2" height="3" fill="#cbd5e1" />
+            <rect x="12" y="8" width="2" height="1" fill="#facc15" />
             <rect x="6" y="8" width="6" height="1" fill="#facc15" />
             <rect x="8" y="9" width="2" height="4" fill="#facc15" />
-            <rect x="4" y="9" width="2" height="3" fill="#2563eb" />
-            <rect x="12" y="9" width="2" height="3" fill="#2563eb" />
+            <rect x="7" y="10" width="4" height="1" fill="#fef08a" />
+            <rect x="5" y="12" width="8" height="1" fill="#1e3a8a" />
+
+            {/* Ornate Royal Kite Shield */}
             {!showSlash && (
               <g transform={isBlocking ? 'translate(1, -0.5)' : ''}>
-                <rect x="12" y="9" width="4" height="5" fill={isBlocking ? '#f59e0b' : '#1e40af'} />
+                <rect x="12" y="9" width="4" height="5" fill={isBlocking ? '#f59e0b' : '#1e3a8a'} />
+                <rect x="13" y="14" width="2" height="1" fill="#facc15" />
                 <rect x="12" y="9" width="4" height="1" fill="#facc15" />
-                <rect x="12" y="13" width="4" height="1" fill="#facc15" />
-                <rect x="12" y="9" width="1" height="5" fill="#facc15" />
+                <rect x="12" y="9" width="1" height="5" fill="#e2e8f0" />
                 <rect x="15" y="9" width="1" height="5" fill="#facc15" />
-                <rect x="13" y="10" width="2" height="3" fill={isBlocking ? '#fef08a' : '#3b82f6'} />
+                <rect x="13" y="10" width="2" height="4" fill={isBlocking ? '#fef08a' : '#2563eb'} />
                 <rect x="13" y="11" width="2" height="1" fill="#facc15" />
               </g>
             )}
-            <rect x="6" y="13" width="2" height="3" fill="#1e3a8a" />
-            <rect x="10" y="13" width="2" height="3" fill="#1e3a8a" />
-            <rect x="5" y="15" width="3" height="2" fill="#0f172a" />
-            <rect x="10" y="15" width="3" height="2" fill="#0f172a" />
+
+            {/* Armored Greaves & Steel Boots */}
+            <rect x="6" y="13" width="2" height="3" fill="#94a3b8" />
+            <rect x="10" y="13" width="2" height="3" fill="#94a3b8" />
+            <rect x="6" y="13" width="1" height="2" fill="#e2e8f0" />
+            <rect x="10" y="13" width="1" height="2" fill="#e2e8f0" />
+            <rect x="5" y="15" width="3" height="2" fill="#334155" />
+            <rect x="10" y="15" width="3" height="2" fill="#334155" />
+            <rect x="7" y="16" width="1" height="1" fill="#cbd5e1" />
+            <rect x="12" y="16" width="1" height="1" fill="#cbd5e1" />
           </>
         )}
 
@@ -415,85 +470,169 @@ export default function PixelKnight({
           </>
         )}
 
-        {/* ================= 3. ARCHER (นักธนู) ================= */}
+        {/* ================= 3. ARCHER (นักธนูพายุลม) ================= */}
         {heroClass === 'archer' && (
           <>
-            {/* Quiver on back */}
-            <rect x="3" y="6" width="2" height="5" fill="#92400e" />
-            <rect x="3" y="5" width="1" height="1" fill="#fde047" />
-            <rect x="4" y="4" width="1" height="2" fill="#ffffff" />
-            {/* Emerald Ranger Hood & Feather */}
-            <rect x="5" y="2" width="8" height="3" fill="#047857" />
-            <rect x="4" y="3" width="2" height="3" fill="#065f46" />
-            <rect x="11" y="1" width="2" height="2" fill="#fde047" />
-            {/* Face */}
-            <rect x="6" y="4" width="6" height="4" fill="#fed7aa" />
-            <rect x="7" y="5" width="1" height={isDefeated ? '1' : '2'} fill="#0f172a" />
-            <rect x="10" y="5" width="1" height={isDefeated ? '1' : '2'} fill="#0f172a" />
-            {/* Forest Tunic */}
+            {/* Flowing Emerald Ranger Cloak streaming behind */}
+            <rect x="0" y="9" width="3" height="4" fill="#065f46" />
+            <rect x="1" y="7" width="4" height="6" fill="#047857" />
+            <rect x="2" y="12" width="3" height="3" fill="#064e3b" />
+            <rect x="1" y="13" width="2" height="2" fill="#10b981" />
+
+            {/* Golden-Fletched Quiver on Back */}
+            <rect x="3" y="5" width="2" height="4" fill="#78350f" />
+            <rect x="2" y="3" width="1" height="2" fill="#fde047" />
+            <rect x="3" y="2" width="1" height="3" fill="#34d399" />
+            <rect x="4" y="3" width="1" height="2" fill="#ffffff" />
+
+            {/* Deep Shadowed Ranger Hood + Gold Trim + Feather */}
+            <rect x="6" y="1" width="5" height="1" fill="#065f46" />
+            <rect x="5" y="2" width="8" height="2" fill="#047857" />
+            <rect x="4" y="3" width="10" height="4" fill="#064e3b" />
+            <rect x="5" y="2" width="6" height="1" fill="#34d399" opacity="0.8" />
+            {/* Wind-swept Gold Feather */}
+            <rect x="11" y="0" width="2" height="1" fill="#fef08a" />
+            <rect x="10" y="1" width="2" height="2" fill="#facc15" />
+
+            {/* Shadowed Face + Glowing Hawk Eyes + Dark Mask */}
+            <rect x="6" y="4" width="6" height="3" fill="#022c22" />
+            <rect x="7" y="5" width="2" height="1" fill={isDefeated ? '#475569' : '#34d399'} />
+            <rect x="10" y="5" width="2" height="1" fill={isDefeated ? '#475569' : '#34d399'} />
+            <rect x="7" y="5" width="1" height="1" fill={isDefeated ? '#475569' : '#fef08a'} />
+            <rect x="10" y="5" width="1" height="1" fill={isDefeated ? '#475569' : '#fef08a'} />
+            <rect x="6" y="7" width="6" height="1" fill="#065f46" />
+
+            {/* Layered Ranger Tunic + Shoulder Guard + Diagonal Quiver Strap */}
             <rect x="5" y="8" width="8" height="5" fill="#059669" />
-            <rect x="6" y="8" width="6" height="1" fill="#34d399" />
-            <rect x="5" y="11" width="8" height="1" fill="#78350f" />
+            <rect x="4" y="8" width="2" height="2" fill="#047857" />
+            <rect x="4" y="8" width="2" height="1" fill="#facc15" />
+            <rect x="12" y="8" width="2" height="2" fill="#047857" />
+            {/* Diagonal Leather Strap */}
+            <rect x="6" y="8" width="2" height="1" fill="#78350f" />
+            <rect x="7" y="9" width="2" height="1" fill="#92400e" />
+            <rect x="8" y="10" width="2" height="1" fill="#78350f" />
+            {/* Belt & Gold Buckle */}
+            <rect x="5" y="11" width="8" height="1" fill="#451a03" />
             <rect x="8" y="11" width="2" height="1" fill="#facc15" />
-            <rect x="4" y="9" width="2" height="3" fill="#10b981" />
-            <rect x="12" y="9" width="2" height="3" fill="#10b981" />
-            {/* Drawn Wooden Pixel Bow on Right */}
-            <g transform={isActivelyCharging ? `translate(${(clampedCharge * 1.2).toFixed(1)}, 0)` : undefined}>
-              <rect x="14" y="5" width="1" height="2" fill="#92400e" />
-              <rect x="15" y="7" width="1" height="4" fill="#b45309" />
-              <rect x="14" y="11" width="1" height="2" fill="#92400e" />
-              <rect x="13" y="6" width="1" height="6" fill="#e2e8f0" opacity="0.85" />
-              {/* Nocked glowing arrow while charging */}
+            {/* Arms & Silver Bracers */}
+            <rect x="4" y="10" width="2" height="2" fill="#0f766e" />
+            <rect x="12" y="9" width="2" height="2" fill="#10b981" />
+            <rect x="12" y="10" width="2" height="1" fill="#e2e8f0" />
+
+            {/* Legendary Luminous Wind-Recurve Bow */}
+            <g transform={isActivelyCharging ? `translate(${(clampedCharge * 1.3).toFixed(1)}, 0)` : undefined}>
+              {/* Upper & Lower Gold-Tipped Recurve Limbs */}
+              <rect x="13" y="3" width="2" height="1" fill="#facc15" />
+              <rect x="14" y="4" width="2" height="2" fill="#10b981" />
+              <rect x="15" y="6" width="2" height="5" fill="#047857" />
+              <rect x="16" y="7" width="1" height="3" fill="#34d399" />
+              <rect x="14" y="11" width="2" height="2" fill="#10b981" />
+              <rect x="13" y="13" width="2" height="1" fill="#facc15" />
+              {/* Glowing Energy Bowstring */}
+              <rect x="13" y="4" width="1" height="9" fill={isFullCharge ? '#fef08a' : '#a7f3d0'} opacity="0.9" />
+              {/* Nocked Spirit Arrow */}
               {!showSlash && (
                 <>
-                  <rect x="11" y="8" width="5" height="1" fill={isFullCharge ? '#fde047' : '#d97706'} />
-                  <rect x="16" y="8" width="2" height="1" fill={isFullCharge ? '#ffffff' : '#34d399'} />
+                  <rect x="11" y="8" width="6" height="1" fill={isFullCharge ? '#fef08a' : '#34d399'} />
+                  <rect x="16" y="7" width="1" height="3" fill={isFullCharge ? '#f59e0b' : '#10b981'} />
+                  <rect x="17" y="8" width="2" height="1" fill="#ffffff" />
                 </>
               )}
             </g>
-            {/* Legs */}
-            <rect x="6" y="13" width="2" height="3" fill="#78350f" />
-            <rect x="10" y="13" width="2" height="3" fill="#78350f" />
-            <rect x="5" y="15" width="3" height="2" fill="#451a03" />
-            <rect x="10" y="15" width="3" height="2" fill="#451a03" />
+
+            {/* Dark Ranger Boots */}
+            <rect x="6" y="13" width="2" height="3" fill="#1e293b" />
+            <rect x="10" y="13" width="2" height="3" fill="#1e293b" />
+            <rect x="5" y="15" width="3" height="2" fill="#0f172a" />
+            <rect x="10" y="15" width="3" height="2" fill="#0f172a" />
+            <rect x="6" y="14" width="2" height="1" fill="#10b981" />
+            <rect x="10" y="14" width="2" height="1" fill="#10b981" />
           </>
         )}
 
-        {/* ================= 4. MAGE (นักเวท) ================= */}
+        {/* ================= 4. MAGE (จอมเวทดารา) ================= */}
         {heroClass === 'mage' && (
           <>
-            {/* Pointed Wizard Hat */}
+            {/* Flowing Starry Cosmic Cape behind back */}
+            <rect x="0" y="9" width="3" height="5" fill="#3b0764" />
+            <rect x="1" y="8" width="4" height="6" fill="#581c87" />
+            <rect x="2" y="12" width="3" height="3" fill="#4c1d95" />
+            <rect x="1" y="10" width="1" height="1" fill="#fde047" />
+            <rect x="2" y="13" width="1" height="1" fill="#38bdf8" />
+
+            {/* Tall Crooked Archmage Hat with Gold Crescent Band */}
+            <rect x="9" y="0" width="2" height="1" fill="#6d28d9" />
             <rect x="7" y="0" width="3" height="2" fill="#5b21b6" />
             <rect x="6" y="2" width="6" height="2" fill="#6d28d9" />
+            <rect x="5" y="3" width="8" height="1" fill="#facc15" />
+            <rect x="8" y="2" width="2" height="2" fill="#fef08a" />
+            <rect x="3" y="4" width="12" height="1" fill="#3b0764" />
             <rect x="4" y="4" width="10" height="1" fill="#4c1d95" />
-            <rect x="6" y="3" width="6" height="1" fill="#facc15" />
-            {/* Face */}
-            <rect x="6" y="5" width="6" height="3" fill="#fed7aa" />
-            <rect x="7" y="6" width="1" height={isDefeated ? '1' : '2'} fill="#0f172a" />
-            <rect x="10" y="6" width="1" height={isDefeated ? '1' : '2'} fill="#0f172a" />
-            {/* Arcane Robe */}
-            <rect x="5" y="8" width="8" height="7" fill="#5b21b6" />
+
+            {/* Shadowed Mystic Face + Glowing Golden-Arcane Eyes */}
+            <rect x="6" y="5" width="6" height="3" fill="#090418" />
+            <rect x="7" y="6" width="2" height="1" fill={isDefeated ? '#475569' : '#facc15'} />
+            <rect x="10" y="6" width="2" height="1" fill={isDefeated ? '#475569' : '#facc15'} />
+            <rect x="7" y="6" width="1" height="1" fill={isDefeated ? '#475569' : '#ffffff'} />
+            <rect x="10" y="6" width="1" height="1" fill={isDefeated ? '#475569' : '#ffffff'} />
+
+            {/* Ornate Cosmic Archmage Robe + Gold Mantle + Glowing Rune */}
+            <rect x="5" y="8" width="8" height="7" fill="#3b0764" />
+            <rect x="6" y="8" width="6" height="7" fill="#5b21b6" />
             <rect x="7" y="8" width="4" height="7" fill="#7c3aed" />
-            <rect x="8" y="9" width="2" height="5" fill="#facc15" />
+            {/* Gold Shoulder Mantle & Trim */}
+            <rect x="4" y="8" width="10" height="1" fill="#facc15" />
             <rect x="4" y="9" width="2" height="3" fill="#6d28d9" />
             <rect x="12" y="9" width="2" height="3" fill="#6d28d9" />
-            {/* Arcane Crystal Staff */}
+            <rect x="8" y="9" width="2" height="6" fill="#facc15" />
+            {/* Glowing Arcane Chest Gem */}
+            <rect x="8" y="10" width="2" height="2" fill="#e879f9" />
+            <rect x="8" y="10" width="1" height="1" fill="#ffffff" />
+            {/* Robe Hem Glow */}
+            <rect x="5" y="14" width="8" height="1" fill="#a855f7" />
+
+            {/* Grand Celestial Crystal Staff with Levitating Orb */}
             <g
               transform={
                 showSlash
                   ? 'translate(2, -1) rotate(18 14 10)'
                   : isActivelyCharging
-                    ? `translate(0, ${(-clampedCharge * 1.5).toFixed(1)})`
+                    ? `translate(0, ${(-clampedCharge * 1.6).toFixed(1)})`
                     : undefined
               }
             >
-              <rect x="14" y="6" width="1" height="10" fill="#92400e" />
-              <rect x="13" y="3" width="3" height="3" fill={isFullCharge || showSlash ? '#fde047' : '#a855f7'} />
-              <rect x="14" y="4" width="1" height="1" fill="#ffffff" />
+              {/* Ornate Staff Shaft */}
+              <rect x="15" y="6" width="1" height="10" fill="#78350f" />
+              <rect x="15" y="7" width="1" height="2" fill="#facc15" />
+              <rect x="15" y="13" width="1" height="1" fill="#facc15" />
+              {/* Gold Crescent Cradle */}
+              <rect x="13" y="5" width="5" height="1" fill="#facc15" />
+              <rect x="13" y="3" width="1" height="2" fill="#facc15" />
+              <rect x="17" y="3" width="1" height="2" fill="#facc15" />
+              {/* Levitating Blazing Arcane Crystal Orb */}
+              <rect
+                x="14"
+                y="1"
+                width="3"
+                height="3"
+                fill={isFullCharge || showSlash ? '#fde047' : '#d946ef'}
+              />
+              <rect
+                x="15"
+                y="0"
+                width="1"
+                height="5"
+                fill={isFullCharge || showSlash ? '#fef08a' : '#c084fc'}
+                opacity="0.85"
+              />
+              <rect x="15" y="2" width="1" height="1" fill="#ffffff" />
             </g>
-            {/* Boots */}
-            <rect x="5" y="15" width="3" height="2" fill="#2e1065" />
-            <rect x="10" y="15" width="3" height="2" fill="#2e1065" />
+
+            {/* Dark Mystic Boots */}
+            <rect x="5" y="15" width="3" height="2" fill="#1e1b4b" />
+            <rect x="10" y="15" width="3" height="2" fill="#1e1b4b" />
+            <rect x="6" y="15" width="1" height="1" fill="#facc15" />
+            <rect x="11" y="15" width="1" height="1" fill="#facc15" />
           </>
         )}
 

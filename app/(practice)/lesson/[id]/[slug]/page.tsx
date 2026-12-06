@@ -1,9 +1,13 @@
 // app/lesson/[id]/[slug]/page.tsx
 
 import { prisma } from '@/lib/prisma';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
 import PracticeNavbar from '@/components/PracticeNavbar/PracticeNavbar';
 import PracticeModeCharacter from '../../PracticeModeCharacter';
 import PracticeModeWord from '../../PracticeModeWord';
+import PracticeModeBossGame from '../../PracticeModeBossGame';
+import { isBossStageSubLesson } from '@/lib/lessonGameStage';
 import { cache } from 'react'; // ✅ Import React cache for request memoization
 
 import type { Metadata, ResolvingMetadata } from 'next';
@@ -20,7 +24,7 @@ const getSubLesson = cache(async (slug: string) => {
         include: {
           subLessons: {
             orderBy: { order: 'asc' },
-            select: { id: true } // Select แค่ ID พอ
+            select: { id: true, title: true, mode: true, newKeys: true }
           }
         }
       }
@@ -36,6 +40,7 @@ interface PageProps {
     id: string;
     slug: string;
   }>;
+  searchParams?: Promise<{ [key: string]: string | string[] | undefined }>;
 }
 
 // ✅ ส่วน Metadata (ใช้ cached function)
@@ -72,11 +77,15 @@ export async function generateMetadata(
 }
 
 // ✅ ส่วนแสดงผลหลัก (Main Component)
-export default async function LessonPlayPage({ params }: PageProps) {
+export default async function LessonPlayPage({ params, searchParams }: PageProps) {
   // 1. ดึงค่าจาก Params
-  const { id, slug } = await params;
+  const [{ id, slug }, resolvedSearchParams] = await Promise.all([
+    params,
+    searchParams ? searchParams : Promise.resolve({} as { [key: string]: string | string[] | undefined })
+  ]);
   const lessonId = id;
   const subLessonId = slug;
+  const forceGameMode = resolvedSearchParams?.play === 'game';
 
   // 2. ดึงข้อมูลด่านปัจจุบัน (ใช้ Cached Function)
   const subLesson = await getSubLesson(subLessonId);
@@ -117,12 +126,69 @@ export default async function LessonPlayPage({ params }: PageProps) {
     }
   }
 
+  const stageFloor = Math.max(1, (subLesson.lesson.order - 1) * 5 + currentScreen);
+  const isStageBoss = currentScreen === totalScreens;
+  const hasNewKeys = Boolean(subLesson.newKeys && subLesson.newKeys.length > 0);
+  const isAutoBossStage = !hasNewKeys && isBossStageSubLesson(subLesson.lesson.id, currentIndex, totalScreens);
+  const isGameMode = forceGameMode || isAutoBossStage;
+
   const gameProps = {
     initialText: subLesson.content,
     subLessonId: subLesson.id,
     nextUrl: nextUrl,
     newKeys: subLesson.newKeys || []
   };
+
+  // ดึงสถานะด่านที่ผ่านแล้วของผู้ใช้ในบทเรียนนี้
+  const completedSubLessonIds = new Set<string>();
+  try {
+    const session = await getServerSession(authOptions);
+    let userId: string | null = (session?.user as { id?: string } | undefined)?.id || null;
+    if (!userId && session?.user?.email) {
+      const u = await prisma.user.findUnique({
+        where: { email: session.user.email },
+        select: { id: true }
+      });
+      userId = u?.id || null;
+    }
+    if (userId && allSubLessons.length > 0) {
+      const progs = await prisma.lessonProgress.findMany({
+        where: {
+          userId,
+          subLessonId: { in: allSubLessons.map((s) => s.id) }
+        },
+        select: { subLessonId: true }
+      });
+      for (const p of progs) {
+        completedSubLessonIds.add(p.subLessonId);
+      }
+    }
+  } catch {
+    // ignore auth/db lookup errors for guest users
+  }
+
+  const screenItems = allSubLessons.map((s, idx) => {
+    const subHasNewKeys = Array.isArray(s.newKeys) && s.newKeys.length > 0;
+    const subIsBoss = !subHasNewKeys && isBossStageSubLesson(subLesson.lesson.id, idx, totalScreens);
+    const mode: 'character' | 'word' | 'game' = subIsBoss
+      ? 'game'
+      : s.mode === 'character'
+        ? 'character'
+        : 'word';
+    return {
+      id: s.id,
+      href: `/lesson/${lessonId}/${s.id}`,
+      title: s.title,
+      mode,
+      isCompleted: completedSubLessonIds.has(s.id)
+    };
+  });
+
+  const currentMode: 'character' | 'word' | 'game' = isGameMode
+    ? 'game'
+    : subLesson.mode === 'character'
+      ? 'character'
+      : 'word';
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -133,13 +199,25 @@ export default async function LessonPlayPage({ params }: PageProps) {
         title={`${subLesson.lesson.title} - ${subLesson.title}`}
         currentScreen={currentScreen}
         totalScreens={totalScreens}
+        currentMode={currentMode}
+        screenItems={screenItems}
         backHref="/lessons" // ✅ Fix: บังคับให้กด Back แล้วกลับไปหน้า Lessons
       />
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col items-center justify-center p-4 lg:p-10">
+      <main className="flex-1 flex flex-col items-center justify-center p-3 lg:p-6">
         <div className="w-full max-w-5xl">
-          {subLesson.mode === 'character' ? (
+          {isGameMode ? (
+            <PracticeModeBossGame
+              key={`boss-${subLesson.id}`}
+              initialText={subLesson.content}
+              subLessonId={subLesson.id}
+              subLessonMode={subLesson.mode}
+              nextUrl={nextUrl}
+              stageFloor={stageFloor}
+              isStageBoss={isStageBoss}
+            />
+          ) : subLesson.mode === 'character' ? (
             <PracticeModeCharacter key={subLesson.id} {...gameProps} />
           ) : subLesson.mode === 'word' ? (
             <PracticeModeWord key={subLesson.id} {...gameProps} />

@@ -1047,7 +1047,7 @@ export default function BossTowerGamePage() {
         }
         setTimeout(() => setBossHitAnim(false), 180);
       }, 90);
-      setTimeout(() => setIsKnightDashing(false), 240);
+      setTimeout(() => setIsKnightDashing(false), 290);
 
       setTotalDamage((prev) => prev + finalDmg);
 
@@ -1415,7 +1415,7 @@ export default function BossTowerGamePage() {
                 isKnightDashing || isKnightMissing
                   ? heroConfig.isRanged
                     ? 'translate-x-5'
-                    : 'translate-x-[34vw] sm:translate-x-[230px] lg:translate-x-[170px]'
+                    : 'translate-x-[52vw] sm:translate-x-[380px] md:translate-x-[480px] lg:translate-x-[560px]'
                   : 'translate-x-0'
               }`}
             >

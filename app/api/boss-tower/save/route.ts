@@ -189,8 +189,8 @@ export async function POST(request: Request) {
       byHero: skillsByHero
     });
 
-    const existing = await prisma.$queryRaw<Array<{ id: string; bestFloor: number }>>`
-      SELECT "id", "bestFloor"
+    const existing = await prisma.$queryRaw<Array<{ id: string; bestFloor: number; gold: number; skillsJson: string }>>`
+      SELECT "id", "bestFloor", "gold", "skillsJson"
       FROM "BossTowerScore"
       WHERE "userId" = ${userId}
       LIMIT 1;
@@ -203,12 +203,27 @@ export async function POST(request: Request) {
         VALUES (${id}, ${userId}, ${bestFloor}, ${heroClass}, ${gold}, ${skillsJson}, NOW());
       `;
     } else {
+      // Safety guard: never allow a stale client POST to overwrite an unmigrated v1 row without refunding it first!
+      let existingParsed: any = {};
+      try {
+        existingParsed = JSON.parse(existing[0].skillsJson || '{}') || {};
+      } catch {
+        existingParsed = {};
+      }
+      const isExistingV2 = Boolean(existingParsed && existingParsed.version === 2 && existingParsed.byHero);
+      let finalGold = gold;
+      if (!isExistingV2) {
+        const v1Refund = calculateOldFlatSkillsRefund(existingParsed);
+        const v1Total = Math.max(0, Number(existing[0].gold) || 0) + v1Refund;
+        finalGold = Math.max(gold, v1Total);
+      }
+
       const mergedBestFloor = Math.max(Number(existing[0].bestFloor) || 1, bestFloor);
       await prisma.$executeRaw`
         UPDATE "BossTowerScore"
         SET "bestFloor" = ${mergedBestFloor},
             "heroClass" = ${heroClass},
-            "gold" = ${gold},
+            "gold" = ${finalGold},
             "skillsJson" = ${skillsJson},
             "updatedAt" = NOW()
         WHERE "userId" = ${userId};

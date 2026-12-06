@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Play, RotateCcw, Star, Check } from 'lucide-react';
+import { Play, RotateCcw, Star, Check, Swords } from 'lucide-react';
 import Link from 'next/link';
 import { getGuestLessonsMap, GuestLessonRecord } from '@/lib/guestProgress';
+import { isBossStageSubLesson } from '@/lib/lessonGameStage';
 
 export interface SubLesson {
   id: string;
   title?: string;
+  mode?: string; // 'character' | 'word'
+  hasNewKeys?: boolean;
   status: string; // 'not_started' | 'completed'
   stars?: number;
   wpm?: number;
@@ -98,6 +101,7 @@ function InteractiveBar({
   acc = 0,
   isUnitCompleted = false,
   isNextUp = false,
+  stageMode = 'word',
   label = ""
 }: {
   status: string,
@@ -108,6 +112,7 @@ function InteractiveBar({
   acc?: number,
   isUnitCompleted?: boolean,
   isNextUp?: boolean,
+  stageMode?: 'character' | 'word' | 'game',
   label?: string
 }) {
   let colorClass = 'bg-gray-200';
@@ -134,31 +139,64 @@ function InteractiveBar({
     <div className={`h-2 w-full rounded transition-colors duration-200 ${colorClass}`}></div>
   );
 
+  const modeBadge =
+    stageMode === 'game' ? (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500 text-[10px] font-extrabold text-white uppercase tracking-wide">
+        <Swords className="w-2.5 h-2.5" />
+        Game
+      </span>
+    ) : stageMode === 'character' ? (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-sky-500/90 text-[10px] font-extrabold text-white uppercase tracking-wide">
+        Character
+      </span>
+    ) : (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-500/90 text-[10px] font-extrabold text-white uppercase tracking-wide">
+        Word
+      </span>
+    );
+
+  const tooltipInner = (
+    <div className="flex flex-col items-center bg-gray-800/95 hover:bg-gray-800 px-5 py-2.5 rounded-lg backdrop-blur-sm shadow-xl border border-gray-700/60 transition-colors">
+      <span className="text-[13px] text-white font-bold mb-1 flex items-center gap-1.5">
+        <span>{label}</span>
+        {modeBadge}
+      </span>
+      <div className="flex gap-1 mb-1">
+        {[1, 2, 3].map((s) => (
+          <Star
+            key={s}
+            size={14}
+            className={
+              !hasPlayed
+                ? "text-gray-600 fill-gray-600"
+                : (s <= stars ? "text-yellow-400 fill-yellow-400" : "text-gray-600 fill-gray-600")
+            }
+          />
+        ))}
+      </div>
+      <div className="text-[12px] text-gray-300 font-medium px-2 rounded flex gap-2">
+        <span>{hasPlayed ? wpm : '-- '} WPM</span>
+        <span className="text-gray-500">|</span>
+        <span>{hasPlayed ? acc : '-- '}% Acc</span>
+      </div>
+    </div>
+  );
+
   return (
-    <div className="group relative flex-1 transition-[flex] duration-300 ease-out hover:flex-[1.5] hover:z-10 flex flex-col justify-end">
-      <div className="absolute -top-24 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-20 flex flex-col items-center">
-        <div className="flex flex-col items-center bg-gray-800/90 px-6 py-2 rounded-lg backdrop-blur-sm shadow-xl border border-gray-700/50">
-          <span className="text-[13px] text-white font-bold mb-1.5">{label}</span>
-          <div className="flex gap-1 mb-1.5">
-            {[1, 2, 3].map((s) => (
-              <Star
-                key={s}
-                size={14}
-                className={
-                  !hasPlayed
-                    ? "text-gray-600 fill-gray-600"
-                    : (s <= stars ? "text-yellow-400 fill-yellow-400" : "text-gray-600 fill-gray-600")
-                }
-              />
-            ))}
-          </div>
-          <div className="text-[13px] text-gray-300 font-medium px-2 rounded flex gap-2">
-            <span>{hasPlayed ? wpm : '-- '} WPM</span>
-            <span className="text-gray-500">|</span>
-            <span>{hasPlayed ? acc : '-- '}% Acc</span>
-          </div>
-        </div>
-        <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-gray-800/90 -mt-[1px]"></div>
+    <div className="group relative flex-1 transition-[flex] duration-300 ease-out hover:flex-[1.5] hover:z-20 flex flex-col justify-end">
+      <div
+        className={`absolute bottom-full pb-2 left-1/2 -translate-x-1/2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-150 whitespace-nowrap z-30 flex flex-col items-center ${
+          isClickable ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+      >
+        {isClickable ? (
+          <Link href={`/lesson/${lessonId}/${subLessonId}`} rel="nofollow" className="block cursor-pointer">
+            {tooltipInner}
+          </Link>
+        ) : (
+          tooltipInner
+        )}
+        <div className="w-0 h-0 border-l-[6px] border-l-transparent border-r-[6px] border-r-transparent border-t-[6px] border-t-gray-800/95 -mt-[1px]"></div>
       </div>
 
       {isClickable ? (
@@ -371,6 +409,14 @@ export default function LessonList({ title, lessons }: LessonListProps) {
                   const subLessonLabel = `${cleanTitle(unit.title)} ${subIndex + 1}`;
                   const isNextUp = subLesson.status === 'not_started' &&
                     (subIndex === 0 || unit.subLessons![subIndex - 1].status === 'completed');
+                  const isBossStage =
+                    !subLesson.hasNewKeys &&
+                    isBossStageSubLesson(unit.id, subIndex, unit.subLessons!.length);
+                  const stageMode: 'character' | 'word' | 'game' = isBossStage
+                    ? 'game'
+                    : subLesson.mode === 'character'
+                      ? 'character'
+                      : 'word';
 
                   return (
                     <InteractiveBar
@@ -383,6 +429,7 @@ export default function LessonList({ title, lessons }: LessonListProps) {
                       acc={displayAcc}
                       isUnitCompleted={unit.status === 'completed'}
                       isNextUp={isNextUp}
+                      stageMode={stageMode}
                       label={subLessonLabel}
                     />
                   );

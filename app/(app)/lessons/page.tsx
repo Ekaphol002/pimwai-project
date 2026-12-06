@@ -20,16 +20,16 @@ interface PageProps {
 
 // แคชโครงสร้างบทเรียน (Static Catalog) ไว้ในหน่วยความจำของเซิร์ฟเวอร์ เพื่อไม่ต้องดึง SubLesson กว่า 231 ด่านซ้ำทุกครั้งที่กดเมนู
 const globalLessonCache = globalThis as unknown as {
-  lessonsCatalog?: { data: any[]; totalSubLessons: number; fetchedAt: number };
+  lessonsCatalogV2?: { data: any[]; totalSubLessons: number; fetchedAt: number };
 };
 
 async function getCachedLessonsCatalog() {
   const now = Date.now();
   if (
-    globalLessonCache.lessonsCatalog &&
-    now - globalLessonCache.lessonsCatalog.fetchedAt < 10 * 60 * 1000
+    globalLessonCache.lessonsCatalogV2 &&
+    now - globalLessonCache.lessonsCatalogV2.fetchedAt < 10 * 60 * 1000
   ) {
-    return globalLessonCache.lessonsCatalog;
+    return globalLessonCache.lessonsCatalogV2;
   }
 
   const allLessons = await prisma.lesson.findMany({
@@ -37,18 +37,18 @@ async function getCachedLessonsCatalog() {
     include: {
       subLessons: {
         orderBy: { order: 'asc' },
-        select: { id: true, title: true, order: true, lessonId: true }
+        select: { id: true, title: true, order: true, lessonId: true, mode: true, newKeys: true }
       }
     }
   });
 
   const totalSubLessons = allLessons.reduce((acc, l) => acc + (l.subLessons?.length || 0), 0);
-  globalLessonCache.lessonsCatalog = {
+  globalLessonCache.lessonsCatalogV2 = {
     data: allLessons,
     totalSubLessons,
     fetchedAt: now
   };
-  return globalLessonCache.lessonsCatalog;
+  return globalLessonCache.lessonsCatalogV2;
 }
 
 export default async function LessonsPage({ searchParams }: PageProps) {
@@ -191,6 +191,8 @@ export default async function LessonsPage({ searchParams }: PageProps) {
       return {
         id: sub.id,
         title: sub.title,
+        mode: sub.mode || 'word',
+        hasNewKeys: Array.isArray(sub.newKeys) && sub.newKeys.length > 0,
         status: progress ? 'completed' : 'not_started',
         stars: progress?.stars || 0,
         wpm: progress?.wpm || 0,

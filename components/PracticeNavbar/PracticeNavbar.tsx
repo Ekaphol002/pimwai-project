@@ -6,7 +6,16 @@ import { ArrowLeft, RotateCcw, Settings, Volume2, VolumeX, Music } from 'lucide-
 import React, { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { soundManager } from '@/lib/soundEffects';
+import { getGuestLessonsMap, type GuestLessonRecord } from '@/lib/guestProgress';
 import QuickAudioModal from '@/components/QuickAudioModal/QuickAudioModal';
+
+export interface PracticeScreenItem {
+  id: string;
+  href: string;
+  title: string;
+  mode: 'character' | 'word' | 'game';
+  isCompleted?: boolean;
+}
 
 type Props = {
   title?: string;
@@ -14,6 +23,8 @@ type Props = {
   timeProgressPercent?: number;
   currentScreen?: number;
   totalScreens?: number;
+  currentMode?: 'character' | 'word' | 'game';
+  screenItems?: PracticeScreenItem[];
   backHref?: string;
 };
 
@@ -23,14 +34,18 @@ export default function PracticeNavbar({
   timeProgressPercent,
   currentScreen = 1,
   totalScreens = 1,
+  currentMode,
+  screenItems,
   backHref
 }: Props) {
   const pathname = usePathname();
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [selectedKbSound, setSelectedKbSound] = useState('kb1');
   const [isBgmPlaying, setIsBgmPlaying] = useState(false);
+  const [guestMap, setGuestMap] = useState<Record<string, GuestLessonRecord>>({});
 
   useEffect(() => {
+    setGuestMap(getGuestLessonsMap());
     const unsubscribe = soundManager.subscribe((state) => {
       setIsBgmPlaying(state.isBgmPlaying);
       setSelectedKbSound(state.selectedKbSound);
@@ -66,9 +81,24 @@ export default function PracticeNavbar({
           <span className="text-sm font-semibold line-clamp-1 px-2">{displayTitle}</span>
 
           {!timer && (
-            <span className="text-xs text-white/80">
-              Screen {currentScreen} of {totalScreens}
-            </span>
+            <div className="flex items-center gap-1.5 text-xs text-white/85">
+              <span>
+                Screen {currentScreen} of {totalScreens}
+              </span>
+              {currentMode && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide text-white ${
+                    currentMode === 'game'
+                      ? 'bg-amber-500'
+                      : currentMode === 'character'
+                        ? 'bg-indigo-600'
+                        : 'bg-emerald-600'
+                  }`}
+                >
+                  {currentMode === 'game' ? 'Game' : currentMode === 'character' ? 'Character' : 'Word'}
+                </span>
+              )}
+            </div>
           )}
         </div>
 
@@ -111,23 +141,49 @@ export default function PracticeNavbar({
         </div>
       )}
 
-      {/* หลอดความคืบหน้าของบทเรียนแบบมีเส้นคั่นบางชัดเจนทั้งในส่วนสีเขียวและสีเทา ติดขอบล่าง Navbar */}
+      {/* หลอดความคืบหน้าของบทเรียน: ผ่านแล้ว = สีเขียวกดได้, ยังไม่ผ่าน = สีเทากดไม่ได้ */}
       {!timer && totalScreens > 0 && (
         <div
-          className="w-full h-1.5 bg-gray-200 flex z-40"
+          className="w-full h-2 bg-gray-200 flex z-40"
           title={`ความคืบหน้าบทเรียน ${currentScreen}/${totalScreens} ด่าน`}
         >
           {Array.from({ length: totalScreens }, (_, idx) => {
             const screenNum = idx + 1;
-            const isFilled = screenNum <= currentScreen;
+            const isCurrent = screenNum === currentScreen;
+            const item = screenItems?.[idx];
+            const isCompleted = item
+              ? Boolean(item.isCompleted || guestMap[item.id])
+              : screenNum < currentScreen;
+            const modeText =
+              item?.mode === 'game' ? 'Game' : item?.mode === 'character' ? 'Character' : 'Word';
+            const segmentTitle = item
+              ? `ด่าน ${screenNum}: ${item.title} (โหมด ${modeText})${isCompleted ? ' • ผ่านแล้ว' : ' • ยังไม่ผ่าน'}`
+              : `ด่าน ${screenNum}/${totalScreens}`;
+
+            const segmentClass = `flex-1 h-full border-r last:border-r-0 transition-colors duration-200 ${
+              isCompleted
+                ? 'bg-emerald-500 hover:bg-emerald-400 border-white/75'
+                : isCurrent
+                  ? 'bg-gray-300 border-gray-400/70'
+                  : 'bg-gray-200 border-gray-400/70'
+            }`;
+
+            if (isCompleted && item?.href) {
+              return (
+                <Link
+                  key={item.id || screenNum}
+                  href={item.href}
+                  title={segmentTitle}
+                  className={`${segmentClass} cursor-pointer block`}
+                />
+              );
+            }
+
             return (
               <div
-                key={screenNum}
-                className={`flex-1 h-full border-r last:border-r-0 transition-colors duration-300 ${
-                  isFilled
-                    ? 'bg-emerald-500 border-white/75'
-                    : 'bg-gray-200 border-gray-400/70'
-                }`}
+                key={item?.id || screenNum}
+                title={segmentTitle}
+                className={`${segmentClass} cursor-default`}
               />
             );
           })}
