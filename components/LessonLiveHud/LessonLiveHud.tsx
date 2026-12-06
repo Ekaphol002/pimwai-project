@@ -16,6 +16,7 @@ interface LessonLiveHudProps {
   overrideTimeText?: string;
   overrideWpm?: number;
   overrideProgressPct?: number;
+  maxWidthClass?: string;
 }
 
 export default function LessonLiveHud({
@@ -30,6 +31,7 @@ export default function LessonLiveHud({
   overrideTimeText,
   overrideWpm,
   overrideProgressPct,
+  maxWidthClass = 'max-w-5xl',
 }: LessonLiveHudProps) {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [selectedKbSound, setSelectedKbSound] = useState<string>('kb1');
@@ -88,7 +90,7 @@ export default function LessonLiveHud({
   const currentSoundObj = KEYBOARD_SOUNDS.find((s) => s.id === selectedKbSound) || KEYBOARD_SOUNDS[1];
 
   return (
-    <div className="w-full max-w-5xl px-1 flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-gray-500 select-none">
+    <div className={`w-full ${maxWidthClass} px-1 flex flex-wrap sm:flex-nowrap items-center justify-center gap-x-4 gap-y-1.5 text-[11px] text-gray-500 select-none`}>
       {/* 1. Slim Progress Bar expanding in the same row to match box width */}
       {!isTestMode && (
         <div className="flex-1 min-w-[140px] flex items-center gap-2.5">

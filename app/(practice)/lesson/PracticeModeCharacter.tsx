@@ -430,6 +430,7 @@ export default function PracticeModeCharacter({ initialText, subLessonId, nextUr
             combo={combo}
             startTime={startTime}
             isFinished={isFinished}
+            maxWidthClass="max-w-2xl"
           />
           <Keyboard
             pressedKey={pressedKey}
