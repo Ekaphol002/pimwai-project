@@ -7,9 +7,10 @@ function createPrismaClient() {
   let finalUrl = databaseUrl;
 
   if (databaseUrl && !databaseUrl.includes('connection_limit')) {
+    const limit = process.env.NODE_ENV === 'production' ? 3 : 5;
     finalUrl = databaseUrl.includes('?')
-      ? `${databaseUrl}&connection_limit=1`
-      : `${databaseUrl}?connection_limit=1`;
+      ? `${databaseUrl}&connection_limit=${limit}&pool_timeout=20`
+      : `${databaseUrl}?connection_limit=${limit}&pool_timeout=20`;
   }
 
   return new PrismaClient({

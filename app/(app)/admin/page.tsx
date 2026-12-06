@@ -8,13 +8,13 @@ import {
     RotateCcw, Lock, Unlock, Loader2, Check,
     Users, Flame, BookOpen, Zap, Trophy, Clock,
     Activity, Database, RefreshCw, Crown, Keyboard,
-    Search, ArrowUpRight, ArrowDownRight
+    Search, ArrowUpRight, ArrowDownRight, Swords, Coins
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
 import { isAdmin } from '@/lib/adminAuth';
 import { RANK_TIERS } from '@/lib/rankUtils';
 
-type AdminTab = 'overview' | 'users' | 'reports' | 'feedbacks' | 'database';
+type AdminTab = 'overview' | 'users' | 'game' | 'reports' | 'feedbacks' | 'database';
 type TrendMetric = 'activeUsers' | 'newUsers' | 'farmMinutes' | 'testsCount';
 
 function formatDurationShort(totalSec: number): string {
@@ -56,6 +56,9 @@ export default function AdminDashboardPage() {
     const [feedbackFilter, setFeedbackFilter] = useState<'pending' | 'all'>('pending');
 
     const [stats, setStats] = useState<any>(null);
+    const [gameData, setGameData] = useState<{ summary: any; players: any[]; logs: any[] } | null>(null);
+    const [gameSearch, setGameSearch] = useState('');
+    const [gameActionFilter, setGameActionFilter] = useState<'all' | 'run_end' | 'upgrade_skill' | 'change_hero'>('all');
     const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
     const [reports, setReports] = useState<any[]>([]);
     const [feedbacks, setFeedbacks] = useState<any[]>([]);
@@ -64,37 +67,57 @@ export default function AdminDashboardPage() {
     const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
     const [cleanupLoading, setCleanupLoading] = useState(false);
     const [cleanupResult, setCleanupResult] = useState<any>(null);
+    const isFetchingRef = React.useRef(false);
 
     const userIsAdmin = isAdmin(session?.user?.email);
 
+    const fetchGameData = async () => {
+        try {
+            const gameRes = await fetch('/api/admin/boss-tower', { cache: 'no-store' });
+            const gameJson = await gameRes.json().catch(() => null);
+            if (gameJson?.success) {
+                setGameData({
+                    summary: gameJson.summary || {},
+                    players: gameJson.players || [],
+                    logs: gameJson.logs || []
+                });
+            }
+        } catch {
+            // ignore
+        }
+    };
+
     const fetchAdminData = async (silent = false) => {
+        if (isFetchingRef.current) return;
+        isFetchingRef.current = true;
         if (silent) setIsRefreshing(true);
         else setIsLoading(true);
         try {
-            const [reportRes, feedbackRes, statsRes] = await Promise.all([
-                fetch('/api/report', { cache: 'no-store' }),
-                fetch('/api/feedback', { cache: 'no-store' }),
-                fetch('/api/admin/stats', { cache: 'no-store' })
-            ]);
-
-            const [reportData, feedbackData, statsData] = await Promise.all([
-                reportRes.json(),
-                feedbackRes.json(),
-                statsRes.json()
-            ]);
-
-            if (reportData.success) setReports(reportData.reports || []);
-            if (feedbackData.success) setFeedbacks(feedbackData.feedbacks || []);
+            const statsRes = await fetch('/api/admin/stats', { cache: 'no-store' });
+            const statsData = await statsRes.json();
             if (statsData.success) {
                 setStats(statsData.stats || null);
                 setLastUpdatedAt(statsData.generatedAt || new Date().toISOString());
             } else {
                 toast.error(statsData.error || 'โหลดสถิติไม่สำเร็จ');
             }
+
+            const reportRes = await fetch('/api/report', { cache: 'no-store' });
+            const reportData = await reportRes.json();
+            if (reportData.success) setReports(reportData.reports || []);
+
+            const feedbackRes = await fetch('/api/feedback', { cache: 'no-store' });
+            const feedbackData = await feedbackRes.json();
+            if (feedbackData.success) setFeedbacks(feedbackData.feedbacks || []);
+
+            if (activeTab === 'game') {
+                await fetchGameData();
+            }
         } catch (error) {
             console.error('Fetch admin error:', error);
             toast.error('ไม่สามารถโหลดข้อมูล Admin ได้');
         } finally {
+            isFetchingRef.current = false;
             setIsLoading(false);
             setIsRefreshing(false);
         }
@@ -107,6 +130,12 @@ export default function AdminDashboardPage() {
             fetchAdminData();
         }
     }, [status, userIsAdmin]);
+
+    useEffect(() => {
+        if (status === 'authenticated' && userIsAdmin && activeTab === 'game' && !gameData) {
+            fetchGameData();
+        }
+    }, [activeTab, status, userIsAdmin]);
 
     const handleAdminAction = async (payload: Record<string, any>, successFallback: string) => {
         if (payload.targetUserId) setActionLoadingId(payload.targetUserId);
@@ -226,6 +255,7 @@ export default function AdminDashboardPage() {
     const navItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number; badgeColor?: string }[] = [
         { id: 'overview', label: 'ภาพรวม', icon: <Activity size={16} /> },
         { id: 'users', label: 'ผู้ใช้ & แรงค์', icon: <Crown size={16} /> },
+        { id: 'game', label: 'โหมดเกม', icon: <Swords size={16} /> },
         { id: 'reports', label: 'รายงานผู้ใช้', icon: <AlertTriangle size={16} />, badge: pendingReportsCount, badgeColor: 'bg-red-500 text-white' },
         { id: 'feedbacks', label: 'ข้อเสนอแนะ', icon: <MessageSquare size={16} />, badge: pendingFeedbacksCount, badgeColor: 'bg-[#5cb5db] text-white' },
         { id: 'database', label: 'ฐานข้อมูล', icon: <Database size={16} /> }
@@ -234,6 +264,7 @@ export default function AdminDashboardPage() {
     const pageTitles: Record<AdminTab, { title: string; desc: string }> = {
         overview: { title: 'ภาพรวมระบบ', desc: 'สถิติการใช้งานประจำวัน แนวโน้ม 7 วัน และกิจกรรมล่าสุด' },
         users: { title: 'ผู้ใช้ & อันดับแรงค์', desc: 'สัดส่วนแรงค์ Top 10 EXP, สถิติความเร็วสูงสุด และสมาชิกใหม่' },
+        game: { title: 'กิจกรรมโหมดเกม (หอคอยปราบบอส)', desc: 'ติดตามว่าใครเล่นถึงชั้นไหน อัปสกิลอะไร เปลี่ยนอาชีพ หรือได้รางวัลเท่าไหร่' },
         reports: { title: 'รายงานผู้ใช้', desc: 'ตรวจสอบรายงานความไม่เหมาะสมและจัดการบัญชี' },
         feedbacks: { title: 'ข้อเสนอแนะจากผู้ใช้', desc: 'อ่านคำแนะนำ แจ้งบั๊ก และอัปเดตสถานะการตรวจ' },
         database: { title: 'จัดการฐานข้อมูล', desc: 'ตรวจสอบจำนวนแถวข้อมูลสดและทำความสะอาดข้อมูลเก่า' }
@@ -915,6 +946,275 @@ export default function AdminDashboardPage() {
                                     );
                                 })
                             )}
+                        </div>
+                    )}
+
+                    {/* ==================== TAB: GAME MODE ACTIVITY ==================== */}
+                    {activeTab === 'game' && (
+                        <div className="flex flex-col gap-5">
+                            {/* Summary KPIs */}
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                                <div className="bg-white border border-gray-200 rounded-2xl p-4">
+                                    <div className="text-xs font-semibold text-gray-500 flex items-center gap-1.5">
+                                        <Users size={14} className="text-blue-600" /> ผู้เล่นโหมดเกม
+                                    </div>
+                                    <div className="text-2xl font-black text-gray-900 mt-1 tabular-nums">
+                                        {(gameData?.summary?.totalPlayers || 0).toLocaleString()}
+                                    </div>
+                                    <div className="text-[11px] text-gray-400 mt-0.5">บัญชีที่บันทึกข้อมูลแล้ว</div>
+                                </div>
+                                <div className="bg-white border border-gray-200 rounded-2xl p-4">
+                                    <div className="text-xs font-semibold text-gray-500 flex items-center gap-1.5">
+                                        <Swords size={14} className="text-rose-500" /> จบรอบวันนี้
+                                    </div>
+                                    <div className="text-2xl font-black text-gray-900 mt-1 tabular-nums">
+                                        {(gameData?.summary?.runsToday || 0).toLocaleString()}
+                                    </div>
+                                    <div className="text-[11px] text-gray-400 mt-0.5">
+                                        สะสมทั้งหมด {(gameData?.summary?.totalRuns || 0).toLocaleString()} รอบ
+                                    </div>
+                                </div>
+                                <div className="bg-white border border-gray-200 rounded-2xl p-4">
+                                    <div className="text-xs font-semibold text-gray-500 flex items-center gap-1.5">
+                                        <Trophy size={14} className="text-amber-500" /> ชั้นสูงสุดในระบบ
+                                    </div>
+                                    <div className="text-2xl font-black text-gray-900 mt-1 tabular-nums">
+                                        ชั้น {(gameData?.summary?.highestFloor || 0).toLocaleString()}
+                                    </div>
+                                    <div className="text-[11px] text-gray-400 mt-0.5">สถิติสูงสุดทุกผู้เล่น</div>
+                                </div>
+                                <div className="bg-white border border-gray-200 rounded-2xl p-4">
+                                    <div className="text-xs font-semibold text-gray-500 flex items-center gap-1.5">
+                                        <Coins size={14} className="text-amber-600" /> เหรียญทองรวม
+                                    </div>
+                                    <div className="text-2xl font-black text-amber-600 mt-1 tabular-nums">
+                                        {(gameData?.summary?.totalGold || 0).toLocaleString()}G
+                                    </div>
+                                    <div className="text-[11px] text-gray-400 mt-0.5">
+                                        กิจกรรมวันนี้ {(gameData?.summary?.eventsToday || 0).toLocaleString()} ครั้ง
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Search + Action Filter */}
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div className="relative flex-1 min-w-[220px] max-w-sm">
+                                    <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                                    <input
+                                        type="text"
+                                        value={gameSearch}
+                                        onChange={(e) => setGameSearch(e.target.value)}
+                                        placeholder="ค้นหาชื่อหรืออีเมลผู้เล่น..."
+                                        className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-xl text-xs sm:text-sm outline-none focus:border-[#5cb5db]"
+                                    />
+                                </div>
+
+                                <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-xl">
+                                    {(
+                                        [
+                                            { id: 'all', label: 'ทั้งหมด' },
+                                            { id: 'run_end', label: 'จบรอบ' },
+                                            { id: 'upgrade_skill', label: 'อัปสกิล' },
+                                            { id: 'change_hero', label: 'เปลี่ยนอาชีพ' }
+                                        ] as const
+                                    ).map((f) => (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => setGameActionFilter(f.id)}
+                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                                gameActionFilter === f.id
+                                                    ? 'bg-white text-gray-900 shadow-xs'
+                                                    : 'text-gray-500 hover:text-gray-800'
+                                            }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Recent Activity Log Table (ใครทำอะไรบ้าง) */}
+                            <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+                                <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
+                                    <div>
+                                        <h2 className="text-sm font-black text-gray-900">บันทึกกิจกรรมล่าสุด (ใครทำอะไรบ้าง)</h2>
+                                        <p className="text-[11px] text-gray-400 mt-0.5">แสดง 100 รายการล่าสุดแบบเรียลไทม์</p>
+                                    </div>
+                                </div>
+
+                                <div className="divide-y divide-gray-100 max-h-[420px] overflow-y-auto">
+                                    {(() => {
+                                        const q = gameSearch.trim().toLowerCase();
+                                        const heroLabel: Record<string, string> = {
+                                            knight: 'อัศวิน',
+                                            swordsman: 'นักดาบ',
+                                            archer: 'นักธนู',
+                                            mage: 'นักเวท',
+                                            assassin: 'นักฆ่า'
+                                        };
+                                        const filteredLogs = (gameData?.logs || []).filter((l) => {
+                                            if (gameActionFilter !== 'all' && l.action !== gameActionFilter) return false;
+                                            if (!q) return true;
+                                            return (
+                                                String(l.displayName || '').toLowerCase().includes(q) ||
+                                                String(l.email || '').toLowerCase().includes(q) ||
+                                                String(l.detail || '').toLowerCase().includes(q)
+                                            );
+                                        });
+
+                                        if (filteredLogs.length === 0) {
+                                            return (
+                                                <div className="p-10 text-center text-xs text-gray-400">
+                                                    ยังไม่มีบันทึกกิจกรรมโหมดเกมที่ตรงกับเงื่อนไข
+                                                </div>
+                                            );
+                                        }
+
+                                        return filteredLogs.map((log) => {
+                                            const badge =
+                                                log.action === 'run_end'
+                                                    ? { text: 'จบรอบ', cls: 'bg-blue-50 text-blue-700 border-blue-200' }
+                                                    : log.action === 'upgrade_skill'
+                                                      ? { text: 'อัปสกิล', cls: 'bg-amber-50 text-amber-700 border-amber-200' }
+                                                      : { text: 'เปลี่ยนอาชีพ', cls: 'bg-violet-50 text-violet-700 border-violet-200' };
+
+                                            return (
+                                                <div key={log.id} className="px-5 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 hover:bg-gray-50/70">
+                                                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                        <img
+                                                            src={getAvatarSrc(log.image, log.displayName)}
+                                                            alt={log.displayName}
+                                                            className="w-8 h-8 rounded-full object-cover border border-gray-200 shrink-0"
+                                                        />
+                                                        <div className="min-w-0">
+                                                            <div className="flex items-center gap-2 flex-wrap">
+                                                                <span className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                                                                    {log.displayName}
+                                                                </span>
+                                                                <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold ${badge.cls}`}>
+                                                                    {badge.text}
+                                                                </span>
+                                                                <span className="text-[11px] font-semibold text-gray-400">
+                                                                    {heroLabel[log.heroClass] || log.heroClass}
+                                                                    {log.difficulty === 'hard' ? ' • เดือด' : ''}
+                                                                </span>
+                                                            </div>
+                                                            <p className="text-xs text-gray-600 mt-0.5 truncate">{log.detail}</p>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-3 shrink-0 text-xs tabular-nums">
+                                                        {log.action === 'run_end' && (
+                                                            <span className="text-gray-500 font-semibold">
+                                                                {log.wpm} WPM • {log.accuracy}%
+                                                            </span>
+                                                        )}
+                                                        {log.expEarned > 0 && (
+                                                            <span className="font-bold text-blue-600">
+                                                                +{log.expEarned.toLocaleString()} EXP
+                                                            </span>
+                                                        )}
+                                                        {log.goldAmount !== 0 && (
+                                                            <span className={`font-bold ${log.goldAmount > 0 ? 'text-amber-600' : 'text-rose-600'}`}>
+                                                                {log.goldAmount > 0 ? `+${log.goldAmount.toLocaleString()}G` : `${log.goldAmount.toLocaleString()}G`}
+                                                            </span>
+                                                        )}
+                                                        <span className="text-[11px] text-gray-400 min-w-[78px] text-right">
+                                                            {formatRelativeTime(log.createdAt)}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        });
+                                    })()}
+                                </div>
+                            </div>
+
+                            {/* Players State Table (ใครอยู่ชั้นไหน เงิน & สกิลเท่าไหร่) */}
+                            <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden">
+                                <div className="px-5 py-4 border-b border-gray-100">
+                                    <h2 className="text-sm font-black text-gray-900">สถานะผู้เล่นโหมดเกม (ชั้นสูงสุด • เงิน • สกิล)</h2>
+                                </div>
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="bg-gray-50 text-gray-500 font-bold border-b border-gray-100">
+                                            <tr>
+                                                <th className="px-4 py-2.5">ผู้เล่น</th>
+                                                <th className="px-4 py-2.5">อาชีพ</th>
+                                                <th className="px-4 py-2.5">ชั้นสูงสุด</th>
+                                                <th className="px-4 py-2.5">WPM สูงสุด</th>
+                                                <th className="px-4 py-2.5">เงินคงเหลือ</th>
+                                                <th className="px-4 py-2.5">สกิล (ATK / CRIT / GREED)</th>
+                                                <th className="px-4 py-2.5 text-right">อัปเดตล่าสุด</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-gray-100 tabular-nums">
+                                            {(() => {
+                                                const q = gameSearch.trim().toLowerCase();
+                                                const heroLabel: Record<string, string> = {
+                                                    knight: 'อัศวิน',
+                                                    swordsman: 'นักดาบ',
+                                                    archer: 'นักธนู',
+                                                    mage: 'นักเวท',
+                                                    assassin: 'นักฆ่า'
+                                                };
+                                                const filteredPlayers = (gameData?.players || []).filter((p) => {
+                                                    if (!q) return true;
+                                                    return (
+                                                        String(p.displayName || '').toLowerCase().includes(q) ||
+                                                        String(p.email || '').toLowerCase().includes(q)
+                                                    );
+                                                });
+                                                if (filteredPlayers.length === 0) {
+                                                    return (
+                                                        <tr>
+                                                            <td colSpan={7} className="px-4 py-8 text-center text-gray-400">
+                                                                ยังไม่มีข้อมูลผู้เล่นในโหมดเกม
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                }
+                                                return filteredPlayers.map((p) => (
+                                                    <tr key={p.userId} className="hover:bg-gray-50/70">
+                                                        <td className="px-4 py-2.5">
+                                                            <div className="flex items-center gap-2.5">
+                                                                <img
+                                                                    src={getAvatarSrc(p.image, p.displayName)}
+                                                                    alt={p.displayName}
+                                                                    className="w-7 h-7 rounded-full object-cover border border-gray-200 shrink-0"
+                                                                />
+                                                                <div className="min-w-0">
+                                                                    <div className="font-bold text-gray-900 truncate max-w-[160px]">{p.displayName}</div>
+                                                                    <div className="text-[10px] text-gray-400 truncate max-w-[160px]">{p.email}</div>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td className="px-4 py-2.5 font-semibold text-gray-700">
+                                                            {heroLabel[p.heroClass] || p.heroClass}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 font-black text-blue-600">
+                                                            ชั้น {p.bestFloor}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 font-bold text-gray-700">
+                                                            {p.bestWpm}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 font-bold text-amber-600">
+                                                            {(p.gold || 0).toLocaleString()}G
+                                                        </td>
+                                                        <td className="px-4 py-2.5 text-gray-600">
+                                                            Lv.{p.skills?.atk || 0} / Lv.{p.skills?.crit || 0} / Lv.{p.skills?.greed || 0}
+                                                        </td>
+                                                        <td className="px-4 py-2.5 text-right text-gray-400">
+                                                            {formatRelativeTime(p.updatedAt)}
+                                                        </td>
+                                                    </tr>
+                                                ));
+                                            })()}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                     )}
 

@@ -103,6 +103,17 @@ export async function POST(request: Request) {
             farmSessionsDeleted += delRes.count;
         }
 
+        // 3. ลบ BossTowerLog ที่เก่าเกิน 14 วัน (ข้อมูลผู้เล่นใน BossTowerScore อยู่ครบ 100%)
+        let bossTowerLogsDeleted = 0;
+        try {
+            const deletedCount = await prisma.$executeRawUnsafe(`
+                DELETE FROM "BossTowerLog" WHERE "createdAt" < NOW() - INTERVAL '14 days';
+            `);
+            bossTowerLogsDeleted = Number(deletedCount) || 0;
+        } catch {
+            // table may not exist yet
+        }
+
         return NextResponse.json({
             success: true,
             summary: {
@@ -110,7 +121,8 @@ export async function POST(request: Request) {
                 speedMistakesCleared: speedDeleteResult.count,
                 farmSessionsBeforeCount: oldSessions.length,
                 farmSessionsConsolidatedDays,
-                farmSessionsDeletedRows: farmSessionsDeleted
+                farmSessionsDeletedRows: farmSessionsDeleted,
+                bossTowerLogsDeleted
             }
         });
     } catch (error: any) {

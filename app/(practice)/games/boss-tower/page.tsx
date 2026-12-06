@@ -637,6 +637,40 @@ export default function BossTowerGamePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [language, difficulty, heroClass, isMetaLoaded]);
 
+  const logBossTowerEvent = useCallback(
+    (payload: {
+      action: 'run_end' | 'upgrade_skill' | 'change_hero';
+      floor?: number;
+      heroClass?: HeroClassId;
+      wpm?: number;
+      accuracy?: number;
+      wordsCleared?: number;
+      bossesDefeated?: number;
+      goldAmount?: number;
+      expEarned?: number;
+      detail: string;
+    }) => {
+      fetch('/api/boss-tower/log', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: payload.action,
+          floor: payload.floor ?? floor,
+          heroClass: payload.heroClass ?? heroClass,
+          difficulty,
+          wpm: payload.wpm ?? liveWpm,
+          accuracy: payload.accuracy ?? 100,
+          wordsCleared: payload.wordsCleared ?? 0,
+          bossesDefeated: payload.bossesDefeated ?? 0,
+          goldAmount: payload.goldAmount ?? 0,
+          expEarned: payload.expEarned ?? 0,
+          detail: payload.detail
+        })
+      }).catch(() => {});
+    },
+    [floor, heroClass, difficulty, liveWpm]
+  );
+
   // Buy Permanent Skill (only allowed before starting a run or on gameover!)
   const buySkill = (type: keyof PermanentSkills) => {
     if (phase === 'playing') return;
@@ -654,7 +688,8 @@ export default function BossTowerGamePage() {
 
     if (!canBuy) return;
 
-    const nextSkills = { ...skills, [type]: skills[type] + 1 };
+    const nextLevel = skills[type] + 1;
+    const nextSkills = { ...skills, [type]: nextLevel };
     setGold((g) => g - cost);
     setSkills(nextSkills);
     if (phase === 'ready') {
@@ -662,6 +697,22 @@ export default function BossTowerGamePage() {
       setShields(nextSkills.startShield + heroConfig.shieldBonus);
     }
     if (sfxEnabled) playRpgSfx('shield_block');
+
+    const skillNames: Record<keyof PermanentSkills, string> = {
+      atk: 'พลังโจมตี',
+      crit: 'คริติคอล',
+      slow: 'สโลว์บอส',
+      greed: 'คูณเงินดรอป',
+      startShield: 'โล่เริ่มต้น',
+      maxHp: 'พลังชีวิตสูงสุด',
+      comboMaster: 'คอมโบคลั่ง',
+      stunPower: 'พลังสตั้น'
+    };
+    logBossTowerEvent({
+      action: 'upgrade_skill',
+      goldAmount: -cost,
+      detail: `อัปเกรด ${skillNames[type]} เป็น Lv.${nextLevel} (-${cost.toLocaleString()}G)`
+    });
   };
 
   const fetchLeaderboard = useCallback(async () => {
@@ -744,6 +795,18 @@ export default function BossTowerGamePage() {
 
     setRunExpEarned(earnedExp);
 
+    logBossTowerEvent({
+      action: 'run_end',
+      floor: reachedFloor,
+      wpm: liveWpm,
+      accuracy: accPct,
+      wordsCleared,
+      bossesDefeated,
+      goldAmount: runGoldEarned,
+      expEarned: earnedExp,
+      detail: `จบรอบที่ชั้น ${reachedFloor} (พ่ายแพ้ให้ ${currentBoss.name})`
+    });
+
     if (earnedExp > 0) {
       const elapsedSec = startTimeRef.current
         ? Math.max(1, Math.min(3600, Math.round((Date.now() - startTimeRef.current) / 1000)))
@@ -789,7 +852,7 @@ export default function BossTowerGamePage() {
     } else {
       setExpSaveStatus('idle');
     }
-  }, [sfxEnabled, submitLeaderboardScore, liveWpm, totalChars, correctChars, difficulty, bossesDefeated, wordsCleared, rankExpMultiplier]);
+  }, [sfxEnabled, submitLeaderboardScore, liveWpm, totalChars, correctChars, difficulty, bossesDefeated, wordsCleared, rankExpMultiplier, runGoldEarned, currentBoss.name, logBossTowerEvent]);
 
   // Keep refs in sync with live shields & playerHp to prevent StrictMode double side-effects
   useEffect(() => {
@@ -2045,6 +2108,14 @@ export default function BossTowerGamePage() {
           onSelectHero={(id) => {
             setHeroClass(id);
             if (sfxEnabled) playRpgSfx('shield_block');
+            if (id !== heroClass) {
+              const nextCfg = getHeroClassConfig(id);
+              logBossTowerEvent({
+                action: 'change_hero',
+                heroClass: id,
+                detail: `เปลี่ยนสายอาชีพเป็น ${nextCfg.name}`
+              });
+            }
           }}
           onClose={() => setIsHeroModalOpen(false)}
         />
