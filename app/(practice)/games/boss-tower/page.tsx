@@ -1176,6 +1176,8 @@ export default function BossTowerGamePage() {
   // Global Keyboard Handler
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // 🛡️ Anti-Cheat: ปฏิเสธ Synthetic KeyboardEvent จาก Extension / Console Script
+      if (!e.isTrusted) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (isShopOpen || isHeroModalOpen || isLeaderboardOpen || isTutorialOpen) {
