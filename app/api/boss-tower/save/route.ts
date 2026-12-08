@@ -7,6 +7,7 @@ import {
   calculateOldFlatSkillsRefund,
   createDefaultSkillsByHero,
   HERO_SKILL_TREES,
+  PASSIVE_MAX_LEVEL,
   type HeroClassId,
   type PermanentSkills,
   type SkillKey,
@@ -63,7 +64,8 @@ function sanitizeHeroSkills(hero: HeroClassId, raw: any): PermanentSkills {
     startShield: clamp('startShield'),
     maxHp: clamp('maxHp'),
     comboMaster: clamp('comboMaster'),
-    stunPower: clamp('stunPower')
+    stunPower: clamp('stunPower'),
+    passive: Math.max(0, Math.min(PASSIVE_MAX_LEVEL, Math.floor(Number(raw?.passive) || 0)))
   };
 }
 
@@ -218,11 +220,11 @@ export async function POST(request: Request) {
         finalGold = Math.max(gold, v1Total);
       }
 
-      const mergedBestFloor = Math.max(Number(existing[0].bestFloor) || 1, bestFloor);
+      // Only /api/boss-tower/leaderboard (with verified WPM > 0) may advance bestFloor.
+      // Keeping bestFloor untouched here prevents stale localStorage tabs from undoing admin resets!
       await prisma.$executeRaw`
         UPDATE "BossTowerScore"
-        SET "bestFloor" = ${mergedBestFloor},
-            "heroClass" = ${heroClass},
+        SET "heroClass" = ${heroClass},
             "gold" = ${finalGold},
             "skillsJson" = ${skillsJson},
             "updatedAt" = NOW()

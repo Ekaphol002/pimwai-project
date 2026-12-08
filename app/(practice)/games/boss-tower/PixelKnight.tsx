@@ -139,11 +139,38 @@ export default function PixelKnight({
       )}
 
       {/* Golden Pixel Shield Barrier Ripple when blocking boss attack */}
+      {/* Crisp 8-bit Pixel Aegis Barrier Wall + Parry Sparks when Blocking */}
       {isBlocking && (
-        <>
-          <div className="pointer-events-none absolute -inset-3 rounded-full border-4 border-amber-300 bg-amber-300/25 shadow-[0_0_24px_rgba(251,191,36,0.85)] z-30 animate-shield-ripple" />
-          <div className="pointer-events-none absolute -inset-1 rounded-full border-2 border-white/90 z-30 animate-shield-ripple" />
-        </>
+        <div className="pointer-events-none absolute -inset-2 z-30 flex items-center justify-end">
+          <svg
+            viewBox="0 0 18 28"
+            shapeRendering="crispEdges"
+            className="w-14 h-24 sm:w-16 sm:h-28 -mr-5 animate-shield-ripple drop-shadow-[0_0_10px_rgba(56,189,248,0.85)]"
+          >
+            {/* Outer Golden-Cyan Pixel Barrier Arc */}
+            <rect x="4" y="1" width="4" height="2" fill="#38bdf8" />
+            <rect x="7" y="3" width="4" height="2" fill="#38bdf8" />
+            <rect x="9" y="5" width="4" height="3" fill="#0ea5e9" />
+            <rect x="11" y="8" width="4" height="12" fill="#38bdf8" />
+            <rect x="9" y="20" width="4" height="3" fill="#0ea5e9" />
+            <rect x="7" y="23" width="4" height="2" fill="#38bdf8" />
+            <rect x="4" y="25" width="4" height="2" fill="#38bdf8" />
+            {/* Inner Bright Energy Core */}
+            <rect x="6" y="2" width="2" height="2" fill="#e0f2fe" />
+            <rect x="9" y="4" width="2" height="2" fill="#bae6fd" />
+            <rect x="11" y="6" width="2" height="16" fill="#ffffff" />
+            <rect x="9" y="22" width="2" height="2" fill="#bae6fd" />
+            <rect x="6" y="24" width="2" height="2" fill="#e0f2fe" />
+            {/* Golden Aegis Parry Star Center */}
+            <rect x="12" y="11" width="2" height="6" fill="#fde047" />
+            <rect x="10" y="13" width="6" height="2" fill="#fde047" />
+            <rect x="12" y="13" width="2" height="2" fill="#ffffff" />
+            {/* Deflect Sparks */}
+            <rect x="16" y="6" width="2" height="2" fill="#fde047" />
+            <rect x="16" y="20" width="2" height="2" fill="#fde047" />
+            <rect x="15" y="13" width="2" height="2" fill="#ffffff" />
+          </svg>
+        </div>
       )}
 
       {/* Class-Specific Attack Wave / Long-Range Projectile */}
@@ -173,29 +200,50 @@ export default function PixelKnight({
             <rect x="39" y="5" width="1" height="2" fill="#ffffff" />
           </svg>
         ) : heroClass === 'mage' ? (
-          /* Long-Range Arcane Star-Bolt flying across the arena! */
+          /* Glowing 16-bit Pixel Fireball (No harsh dark outline, warm fiery glow matching burn flame) */
           <svg
-            viewBox="0 0 42 18"
+            viewBox="0 0 36 16"
             shapeRendering="crispEdges"
-            className={`pointer-events-none absolute left-14 sm:left-16 top-2 sm:top-3 z-30 animate-pixel-projectile ${
-              !isMissing && isCritSlash ? 'w-48 h-20 sm:w-56 sm:h-24' : 'w-40 h-16 sm:w-48 sm:h-20'
+            className={`pointer-events-none absolute left-14 sm:left-16 top-2 sm:top-2.5 z-30 animate-pixel-projectile ${
+              !isMissing && isCritSlash ? 'w-36 h-16 sm:w-44 sm:h-20' : 'w-28 h-12 sm:w-36 sm:h-16'
             } ${isMissing ? 'opacity-70' : 'opacity-100'}`}
           >
-            {/* Arcane comet tail */}
-            <rect x="0" y="8" width="14" height="2" fill={slashOuterColor} opacity="0.4" />
-            <rect x="6" y="7" width="16" height="4" fill={slashOuterColor} opacity="0.7" />
-            <rect x="12" y="8" width="16" height="2" fill={slashInnerColor} />
-            <rect x="4" y="5" width="2" height="2" fill="#fde047" opacity="0.75" />
-            <rect x="10" y="12" width="2" height="2" fill="#38bdf8" opacity="0.75" />
-            <rect x="18" y="4" width="2" height="2" fill="#ffffff" />
-            {/* Blazing Arcane Core Star */}
-            <rect x="28" y="2" width="6" height="14" fill={slashOuterColor} />
-            <rect x="24" y="5" width="14" height="8" fill={slashOuterColor} />
-            <rect x="27" y="4" width="8" height="10" fill={slashInnerColor} />
-            <rect x="29" y="6" width="5" height="6" fill={slashCoreColor} />
-            <rect x="38" y="7" width="3" height="4" fill="#fde047" />
-            <rect x="36" y="3" width="2" height="2" fill="#fde047" />
-            <rect x="36" y="13" width="2" height="2" fill="#fde047" />
+            {/* Soft Outer Fire Aura & Trailing Sparks */}
+            <rect x="2" y="7" width="3" height="2" fill="#ef4444" opacity="0.45" />
+            <rect x="5" y="3" width="2" height="1" fill="#fb923c" opacity="0.7" />
+            <rect x="7" y="12" width="2" height="1" fill="#fb923c" opacity="0.7" />
+            <rect x="12" y="2" width="1" height="1" fill="#fde047" opacity="0.85" />
+            <rect x="14" y="13" width="1" height="1" fill="#fde047" opacity="0.85" />
+            <rect x="21" y="1" width="9" height="14" fill="#ef4444" opacity="0.35" />
+            <rect x="19" y="3" width="15" height="10" fill="#ef4444" opacity="0.35" />
+
+            {/* Outer Crimson Flame Silhouette & Wisps */}
+            <rect x="22" y="2" width="7" height="12" fill="#dc2626" />
+            <rect x="19" y="3" width="12" height="10" fill="#dc2626" />
+            <rect x="14" y="4" width="18" height="8" fill="#ef4444" />
+            <rect x="9" y="4" width="6" height="2" fill="#ef4444" opacity="0.75" />
+            <rect x="6" y="7" width="28" height="2" fill="#ef4444" opacity="0.9" />
+            <rect x="9" y="10" width="6" height="2" fill="#ef4444" opacity="0.75" />
+
+            {/* Blazing Orange Mid-Layer */}
+            <rect x="23" y="3" width="6" height="10" fill="#f97316" />
+            <rect x="20" y="4" width="11" height="8" fill="#f97316" />
+            <rect x="16" y="5" width="16" height="6" fill="#f97316" />
+            <rect x="11" y="7" width="22" height="2" fill="#fb923c" />
+            <rect x="13" y="4" width="4" height="1" fill="#fb923c" />
+            <rect x="13" y="11" width="4" height="1" fill="#fb923c" />
+
+            {/* Bright Gold Inner Orb & Flame Streak */}
+            <rect x="24" y="4" width="5" height="8" fill="#facc15" />
+            <rect x="22" y="5" width="9" height="6" fill="#facc15" />
+            <rect x="17" y="6" width="15" height="4" fill="#facc15" />
+            <rect x="14" y="7" width="5" height="2" fill="#fde047" />
+
+            {/* White-Hot Core */}
+            <rect x="25" y="5" width="5" height="6" fill="#fef08a" />
+            <rect x="24" y="6" width="7" height="4" fill="#fef9c3" />
+            <rect x="27" y="6" width="4" height="4" fill="#ffffff" />
+            <rect x="26" y="7" width="6" height="2" fill="#ffffff" />
           </svg>
         ) : heroClass === 'assassin' ? (
           /* Razor-Sharp Twin Shadow Crescent Flurry + Crimson-Cyan Afterimage */
@@ -390,23 +438,22 @@ export default function PixelKnight({
           </>
         )}
 
-        {/* ================= 2. SWORDSMAN (นักดาบจ้าวศาสตรา) ================= */}
+        {/* ================= 2. SAMURAI (ซามูไรเกราะแดง) ================= */}
         {heroClass === 'swordsman' && (
           <>
-            {/* Flowing Crimson Headband Tails + Cape Shadow */}
-            <rect x="0" y="3" width="3" height="1" fill="#be123c" />
-            <rect x="1" y="4" width="4" height="1" fill="#ef4444" />
-            <rect x="2" y="5" width="2" height="1" fill="#9f1239" />
+            {/* Flowing Crimson Samurai Back-Sash / Banner */}
+            <rect x="0" y="7" width="3" height="3" fill="#9f1239" />
+            <rect x="1" y="9" width="3" height="4" fill="#be123c" />
+            <rect x="2" y="12" width="2" height="2" fill="#e11d48" />
 
-            {/* Colossal Crimson-Edged Greatsword */}
+            {/* Razor Crimson-Steel Katana */}
             {showSlash ? (
               <g>
-                <rect x="10" y="6" width="9" height="2" fill={isMissing ? '#cbd5e1' : isCritSlash ? '#fef08a' : '#ffffff'} />
+                <rect x="10" y="7" width="10" height="1" fill={isMissing ? '#cbd5e1' : isCritSlash ? '#fef08a' : '#ffffff'} />
                 <rect x="11" y="8" width="9" height="1" fill={isMissing ? '#94a3b8' : '#f43f5e'} />
-                <rect x="12" y="9" width="6" height="1" fill={isMissing ? '#64748b' : '#9f1239'} />
-                <rect x="9" y="5" width="2" height="6" fill="#facc15" />
-                <rect x="7" y="7" width="2" height="2" fill="#7f1d1d" />
-                <rect x="6" y="7" width="1" height="2" fill="#facc15" />
+                <rect x="9" y="6" width="1" height="4" fill="#facc15" />
+                <rect x="7" y="7" width="2" height="2" fill="#0f172a" />
+                <rect x="7" y="8" width="1" height="1" fill="#e11d48" />
               </g>
             ) : (
               <g
@@ -416,57 +463,66 @@ export default function PixelKnight({
                     : undefined
                 }
               >
-                {/* Pointed Greatsword Tip & Heavy Broad Blade */}
-                <rect x="1" y="-1" width="1" height="10" fill={isFullCharge ? '#fef08a' : '#ffffff'} />
-                <rect x="2" y="0" width="1" height="9" fill={isFullCharge ? '#facc15' : '#cbd5e1'} />
-                <rect x="3" y="1" width="1" height="8" fill={isFullCharge ? '#f43f5e' : '#e11d48'} />
-                {/* Winged Golden Crossguard */}
-                <rect x="0" y="9" width="5" height="1" fill="#facc15" />
-                <rect x="0" y="8" width="1" height="1" fill="#fde047" />
-                <rect x="4" y="8" width="1" height="1" fill="#fde047" />
-                {/* Grip & Ruby Pommel */}
-                <rect x="2" y="10" width="1" height="2" fill="#450a0a" />
-                <rect x="2" y="12" width="1" height="1" fill="#facc15" />
+                {/* Curved Gleaming Katana Blade */}
+                <rect x="1" y="-1" width="1" height="3" fill={isFullCharge ? '#fef08a' : '#ffffff'} />
+                <rect x="2" y="1" width="1" height="8" fill={isFullCharge ? '#ffffff' : '#f8fafc'} />
+                <rect x="3" y="2" width="1" height="7" fill={isFullCharge ? '#f43f5e' : '#e11d48'} />
+                {/* Round Gold Tsuba Guard & Wrapped Tsuka Handle */}
+                <rect x="1" y="9" width="4" height="1" fill="#facc15" />
+                <rect x="2" y="10" width="1" height="3" fill="#0f172a" />
+                <rect x="2" y="11" width="1" height="1" fill="#e11d48" />
               </g>
             )}
 
-            {/* Dynamic Spiky Dark-Navy Hair + Crimson Headband */}
-            <rect x="6" y="0" width="2" height="2" fill="#0f172a" />
-            <rect x="9" y="0" width="3" height="2" fill="#0f172a" />
-            <rect x="5" y="1" width="8" height="2" fill="#1e293b" />
-            <rect x="12" y="2" width="2" height="2" fill="#0f172a" />
-            <rect x="5" y="3" width="8" height="1" fill="#ef4444" />
-            <rect x="8" y="3" width="2" height="1" fill="#facc15" />
+            {/* Iconic Golden Kabuto Crescent Horns (Kuwa-gata) */}
+            <rect x="4" y="-1" width="2" height="1" fill="#fef08a" />
+            <rect x="12" y="-1" width="2" height="1" fill="#fef08a" />
+            <rect x="5" y="0" width="2" height="2" fill="#facc15" />
+            <rect x="11" y="0" width="2" height="2" fill="#facc15" />
+            <rect x="7" y="1" width="4" height="1" fill="#facc15" />
 
-            {/* Fierce Face */}
-            <rect x="6" y="4" width="6" height="4" fill="#fed7aa" />
-            <rect x="7" y="5" width="1" height={isDefeated ? '1' : '2'} fill={isFullCharge ? '#e11d48' : '#0f172a'} />
-            <rect x="10" y="5" width="1" height={isDefeated ? '1' : '2'} fill={isFullCharge ? '#e11d48' : '#0f172a'} />
-            <rect x="6" y="4" width="1" height="1" fill="#1e293b" />
+            {/* Crimson & Obsidian Lacquer Kabuto Helmet */}
+            <rect x="6" y="1" width="6" height="1" fill="#9f1239" />
+            <rect x="5" y="2" width="8" height="2" fill="#be123c" />
+            <rect x="8" y="2" width="2" height="1" fill="#facc15" />
+            {/* Wide Kabuto Neck Flaps (Shikoro) */}
+            <rect x="3" y="4" width="12" height="2" fill="#0f172a" />
+            <rect x="4" y="4" width="10" height="1" fill="#9f1239" />
 
-            {/* Layered Crimson & Obsidian Blademaster Coat + Gold Pauldrons */}
-            <rect x="4" y="8" width="2" height="2" fill="#facc15" />
-            <rect x="12" y="8" width="2" height="2" fill="#facc15" />
-            <rect x="5" y="8" width="8" height="5" fill="#9f1239" />
-            <rect x="6" y="8" width="6" height="4" fill="#1e293b" />
-            <rect x="7" y="8" width="4" height="2" fill="#f8fafc" />
-            <rect x="8" y="9" width="2" height="2" fill="#e11d48" />
-            <rect x="4" y="10" width="2" height="3" fill="#be123c" />
-            <rect x="12" y="10" width="2" height="3" fill="#be123c" />
-            {/* Obi Sash & Gold Crest */}
-            <rect x="5" y="11" width="8" height="1" fill="#0f172a" />
+            {/* Shadowed Samurai Menpo Mask + Fierce Glowing Amber-Crimson Eyes */}
+            <rect x="6" y="4" width="6" height="4" fill="#090d16" />
+            <rect x="7" y="5" width="2" height="1" fill={isDefeated ? '#475569' : '#fbbf24'} />
+            <rect x="10" y="5" width="2" height="1" fill={isDefeated ? '#475569' : '#fbbf24'} />
+            <rect x="7" y="5" width="1" height="1" fill={isDefeated ? '#475569' : '#ffffff'} />
+            <rect x="10" y="5" width="1" height="1" fill={isDefeated ? '#475569' : '#ffffff'} />
+            {/* Demon Menpo Chin Plate */}
+            <rect x="6" y="7" width="6" height="1" fill="#9f1239" />
+            <rect x="8" y="7" width="2" height="1" fill="#facc15" />
+
+            {/* Layered Ō-yoroi Samurai Armor + Wide Gold-Trimmed Sode Shoulder Plates */}
+            <rect x="3" y="8" width="3" height="3" fill="#be123c" />
+            <rect x="3" y="8" width="3" height="1" fill="#facc15" />
+            <rect x="12" y="8" width="3" height="3" fill="#be123c" />
+            <rect x="12" y="8" width="3" height="1" fill="#facc15" />
+            <rect x="5" y="8" width="8" height="5" fill="#1e293b" />
+            <rect x="6" y="8" width="6" height="1" fill="#e11d48" />
+            <rect x="6" y="10" width="6" height="1" fill="#e11d48" />
+            {/* White-Gold Obi Sash */}
+            <rect x="5" y="11" width="8" height="1" fill="#f8fafc" />
             <rect x="8" y="11" width="2" height="1" fill="#facc15" />
-            {/* Flowing Coat Tails */}
-            <rect x="4" y="12" width="2" height="3" fill="#e11d48" />
-            <rect x="12" y="12" width="2" height="3" fill="#e11d48" />
+            {/* Armored Tassets (Kusazuri) */}
+            <rect x="4" y="12" width="10" height="2" fill="#9f1239" />
+            <rect x="5" y="12" width="2" height="2" fill="#be123c" />
+            <rect x="11" y="12" width="2" height="2" fill="#be123c" />
+            <rect x="8" y="12" width="2" height="2" fill="#0f172a" />
 
-            {/* Armored Shinobi Greaves & Boots */}
-            <rect x="6" y="13" width="2" height="3" fill="#1e293b" />
-            <rect x="10" y="13" width="2" height="3" fill="#1e293b" />
-            <rect x="6" y="14" width="2" height="1" fill="#e11d48" />
-            <rect x="10" y="14" width="2" height="1" fill="#e11d48" />
+            {/* Samurai Greaves & Tabi Boots */}
+            <rect x="6" y="14" width="2" height="2" fill="#1e293b" />
+            <rect x="10" y="14" width="2" height="2" fill="#1e293b" />
             <rect x="5" y="15" width="3" height="2" fill="#0f172a" />
             <rect x="10" y="15" width="3" height="2" fill="#0f172a" />
+            <rect x="6" y="16" width="2" height="1" fill="#e11d48" />
+            <rect x="10" y="16" width="2" height="1" fill="#e11d48" />
           </>
         )}
 

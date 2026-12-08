@@ -13,7 +13,9 @@ import {
   Coins,
   Store,
   Users,
-  HelpCircle
+  HelpCircle,
+  Compass,
+  Sparkles
 } from 'lucide-react';
 import Navbar from '@/components/Navbar/Navbar';
 import { soundManager } from '@/lib/soundEffects';
@@ -30,11 +32,14 @@ import {
   PixelHeroSelectModal,
   PixelLeaderboardModal,
   PixelTutorialModal,
+  PixelStageWarpModal,
+  PixelEndlessBlessingModal,
   type BossLeaderboardEntry
 } from './PixelModals';
 import {
   getBossForFloor,
   getHeroClassConfig,
+  getHeroPassiveStats,
   getHeroSkillMeta,
   getSkillUpgradeCost,
   calculateOldFlatSkillsRefund,
@@ -42,7 +47,13 @@ import {
   DEFAULT_SKILLS,
   pickBattleWord,
   playRpgSfx,
+  pickRandomEndlessBlessings,
+  getEndlessModifierForFloor,
+  getEndlessDepthBonusMul,
+  MAX_WARP_FLOOR,
   BattleWord,
+  EndlessBlessing,
+  EndlessBlessingId,
   HeroClassId,
   PermanentSkills,
   SkillsByHero,
@@ -59,6 +70,7 @@ interface FloatingDmg {
   isGold?: boolean;
   isBlock?: boolean;
   isHurt?: boolean;
+  colorClass?: string;
   target?: 'boss' | 'knight';
   xOffset: number;
 }
@@ -72,7 +84,8 @@ interface SavedMetaData {
   heroClass?: HeroClassId;
 }
 
-const STORAGE_META_KEY = 'pimwai_boss_tower_meta_v2';
+const STORAGE_META_KEY = 'pimwai_boss_tower_guest_v3';
+const LEGACY_STORAGE_META_KEY = 'pimwai_boss_tower_meta_v2';
 const STORAGE_TUTORIAL_KEY = 'pimwai_boss_tower_tutorial_seen_v1';
 const WORDS_PER_ROW = 6;
 
@@ -263,6 +276,11 @@ export default function BossTowerGamePage() {
   const [isHeroModalOpen, setIsHeroModalOpen] = useState<boolean>(false);
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState<boolean>(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
+  const [isWarpModalOpen, setIsWarpModalOpen] = useState<boolean>(false);
+  const [selectedStartFloor, setSelectedStartFloor] = useState<number>(1);
+  const [endlessBlessings, setEndlessBlessings] = useState<EndlessBlessingId[]>([]);
+  const [pendingBlessingOptions, setPendingBlessingOptions] = useState<EndlessBlessing[] | null>(null);
+  const [pendingBlessingChestGold, setPendingBlessingChestGold] = useState<number>(0);
   const [dontShowTutorialAgain, setDontShowTutorialAgain] = useState<boolean>(true);
   const [isSeoExpanded, setIsSeoExpanded] = useState<boolean>(false);
   const [leaderboardEntries, setLeaderboardEntries] = useState<BossLeaderboardEntry[]>([]);
@@ -330,6 +348,13 @@ export default function BossTowerGamePage() {
   const [bossSpawnKey, setBossSpawnKey] = useState<number>(0);
   const [hitBurst, setHitBurst] = useState<{ id: number; isCrit: boolean } | null>(null);
   const [bossDeathBurst, setBossDeathBurst] = useState<{ id: number } | null>(null);
+  const [skillVfx, setSkillVfx] = useState<{
+    id: number;
+    type: 'counter' | 'cleave' | 'execute' | 'meteor';
+  } | null>(null);
+  const [twinArrowVfx, setTwinArrowVfx] = useState<{ id: number } | null>(null);
+  const [samuraiWaveVfx, setSamuraiWaveVfx] = useState<{ id: number } | null>(null);
+  const [isBossBurning, setIsBossBurning] = useState<boolean>(false);
   const [floorClearBanner, setFloorClearBanner] = useState<{
     floor: number;
     gold: number;
@@ -350,8 +375,17 @@ export default function BossTowerGamePage() {
   const exitingRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentBoss = getBossForFloor(floor, difficulty);
+  const endlessMod = getEndlessModifierForFloor(floor);
+  const endlessDepth = getEndlessDepthBonusMul(floor);
 
-  // Derived Hero-Specific Skill Stats (Each class has its own skill tree & scaling!)
+  // Count stacked Endless Blessings for current run
+  const blessingBerserk = endlessBlessings.filter((b) => b === 'berserk_dmg').length;
+  const blessingFortune = endlessBlessings.filter((b) => b === 'golden_fortune').length;
+  const blessingCrit = endlessBlessings.filter((b) => b === 'eagle_crit').length;
+  const blessingSlow = endlessBlessings.filter((b) => b === 'time_freeze').length;
+  const blessingStorm = endlessBlessings.filter((b) => b === 'golden_storm').length;
+
+  // Derived Hero-Specific Skill Stats (including Endless Modifiers & Roguelike Blessings!)
   const atkMeta = getHeroSkillMeta(heroClass, 'atk');
   const critMeta = getHeroSkillMeta(heroClass, 'crit');
   const slowMeta = getHeroSkillMeta(heroClass, 'slow');
@@ -359,17 +393,36 @@ export default function BossTowerGamePage() {
   const comboMeta = getHeroSkillMeta(heroClass, 'comboMaster');
   const stunMeta = getHeroSkillMeta(heroClass, 'stunPower');
 
-  const atkMul = (1 + skills.atk * (atkMeta.atkPerLv ?? 0.18)) * heroConfig.dmgMul;
-  const critChance = Math.min(0.95, 0.12 + skills.crit * (critMeta.critChancePerLv ?? 0.06) + heroConfig.critChanceBonus);
-  const critDmgMul = 1.7 + skills.crit * (critMeta.critDmgPerLv ?? 0.15) + heroConfig.critDmgBonus;
-  const bossSlowMul = Math.pow(1 + (slowMeta.slowPerLv ?? 0.08), skills.slow);
-  const goldMul = 1 + skills.greed * (greedMeta.greedPerLv ?? 0.2);
-  const goldenChance = Math.min(0.65, heroConfig.goldenChance + skills.stunPower * (stunMeta.goldenPerLv ?? 0.03));
-  const stunPushbackFraction = Math.min(0.88, (heroConfig.stunPushback + skills.stunPower * (stunMeta.stunPushPerLv ?? 5)) / 100);
+  const passiveStats = getHeroPassiveStats(heroClass, skills.passive ?? 0);
+  const baseAtkMul = (1 + skills.atk * (atkMeta.atkPerLv ?? 0.18)) * heroConfig.dmgMul;
+  const atkMul = baseAtkMul * (1 + blessingBerserk * 0.35) * (endlessMod?.playerDmgMul ?? 1);
+  const critChance = Math.min(
+    0.98,
+    0.12 + skills.crit * (critMeta.critChancePerLv ?? 0.06) + heroConfig.critChanceBonus + blessingCrit * 0.15
+  );
+  const critDmgMul =
+    1.7 +
+    skills.crit * (critMeta.critDmgPerLv ?? 0.15) +
+    heroConfig.critDmgBonus +
+    (heroClass === 'assassin' ? passiveStats.assassinCritBonus : 0) +
+    blessingCrit * 0.5;
+  const bossSlowMul = Math.pow(1 + (slowMeta.slowPerLv ?? 0.08), skills.slow) * (1 + blessingSlow * 0.2);
+  const baseGoldMul = 1 + skills.greed * (greedMeta.greedPerLv ?? 0.2);
+  const goldMul = baseGoldMul * (1 + blessingFortune * 0.6);
+  const goldenChance = Math.min(
+    0.72,
+    heroConfig.goldenChance + skills.stunPower * (stunMeta.goldenPerLv ?? 0.03) + blessingStorm * 0.12 + (endlessMod?.goldenBonus ?? 0)
+  );
+  const stunPushbackFraction = Math.min(
+    0.9,
+    (heroConfig.stunPushback + skills.stunPower * (stunMeta.stunPushPerLv ?? 5) + blessingStorm * 8) / 100
+  );
   const comboStepPerHit = 0.05 * (1 + skills.comboMaster * (comboMeta.comboPerLv ?? 0.15));
   const comboMaxMul = 2.5 + skills.comboMaster * (comboMeta.comboCapPerLv ?? 0.2);
   const wordLengthMode = heroConfig.wordLengthMode;
-  const effectiveBossIntervalMs = Math.round(currentBoss.attackIntervalMs * bossSlowMul);
+  const effectiveBossIntervalMs = Math.round(
+    currentBoss.attackIntervalMs * bossSlowMul * (endlessMod?.bossSpeedMul ?? 1)
+  );
 
   // Balanced Exponential / Polynomial Upgrade Costs
   const atkCost = getSkillUpgradeCost('atk', skills.atk);
@@ -380,6 +433,7 @@ export default function BossTowerGamePage() {
   const maxHpCost = getSkillUpgradeCost('maxHp', skills.maxHp);
   const comboCost = getSkillUpgradeCost('comboMaster', skills.comboMaster);
   const stunCost = getSkillUpgradeCost('stunPower', skills.stunPower);
+  const passiveCost = getSkillUpgradeCost('passive', skills.passive ?? 0);
 
   const isAccountLoggedInRef = useRef<boolean>(false);
   const isAccountLoadedRef = useRef<boolean>(false);
@@ -387,6 +441,16 @@ export default function BossTowerGamePage() {
   const antiCheatRef = useRef<KeystrokeAntiCheat>(new KeystrokeAntiCheat());
   const botDetectedRef = useRef<boolean>(false);
   const [botWarningReason, setBotWarningReason] = useState<string | null>(null);
+  const bossHpRef = useRef<number>(bossHp);
+  const bossMaxHpRef = useRef<number>(bossMaxHp);
+  const mageBurnTicksRef = useRef<number>(0);
+  const mageBurnDmgRef = useRef<number>(0);
+  const lastBurnTickRef = useRef<number>(0);
+
+  useEffect(() => {
+    bossHpRef.current = bossHp;
+    bossMaxHpRef.current = bossMaxHp;
+  }, [bossHp, bossMaxHp]);
 
   // 1. Load Permanent Save from localStorage first, then sync with Account DB (/api/boss-tower/save)
   useEffect(() => {
@@ -409,7 +473,8 @@ export default function BossTowerGamePage() {
             startShield: Math.max(0, Number(raw[h].startShield) || 0),
             maxHp: Math.max(0, Number(raw[h].maxHp) || 0),
             comboMaster: Math.max(0, Number(raw[h].comboMaster) || 0),
-            stunPower: Math.max(0, Number(raw[h].stunPower) || 0)
+            stunPower: Math.max(0, Number(raw[h].stunPower) || 0),
+            passive: Math.max(0, Math.min(5, Number(raw[h].passive) || 0))
           };
         }
       }
@@ -417,6 +482,8 @@ export default function BossTowerGamePage() {
     };
 
     try {
+      // Remove legacy shared localStorage key that previously leaked logged-in account progress after logout
+      localStorage.removeItem(LEGACY_STORAGE_META_KEY);
       const raw = localStorage.getItem(STORAGE_META_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<SavedMetaData>;
@@ -452,7 +519,7 @@ export default function BossTowerGamePage() {
       setIsMetaLoaded(true);
     }
 
-    // Load account cloud save from DB if logged in
+    // Load account cloud save from DB if logged in (100% server-authoritative, never cached in guest localStorage)
     fetch('/api/boss-tower/save', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((resData) => {
@@ -461,14 +528,6 @@ export default function BossTowerGamePage() {
         if (resData.isLoggedIn && resData.data) {
           const srv = resData.data;
           const srvByHero = sanitizeByHero(srv.skillsByHero);
-          const srvTotalSkillLevels = Object.values(srvByHero).reduce(
-            (sum, hSkills) => sum + Object.values(hSkills).reduce((a, b) => a + b, 0),
-            0
-          );
-          const localTotalSkillLevels = Object.values(localSkillsByHero).reduce(
-            (sum, hSkills) => sum + Object.values(hSkills).reduce((a, b) => a + b, 0),
-            0
-          );
           const srvGold = Math.max(0, Number(srv.gold) || 0);
           const srvRefund = Math.max(0, Number(srv.refundedGold) || 0);
           const srvBest = Math.max(0, Number(srv.bestFloor) || 0);
@@ -478,31 +537,18 @@ export default function BossTowerGamePage() {
             setRefundNoticeGold(srvRefund);
           }
 
-          if (srvGold > 0 || srvTotalSkillLevels > 0 || srvBest > localBest) {
-            const mergedBest = Math.max(srvBest, localBest);
-            const useHero = srvTotalSkillLevels > 0 || srvGold > 0 ? srvHero : localHero;
-            const useByHero = srvTotalSkillLevels > 0 || srvGold > 0 ? srvByHero : localSkillsByHero;
-            const useGold = srvTotalSkillLevels > 0 || srvGold > 0 ? srvGold : localGold;
-            const activeSkills = useByHero[useHero];
-            const heroCfg = getHeroClassConfig(useHero);
-
-            setGold(useGold);
-            setBestFloor(mergedBest);
-            setSkillsByHero(useByHero);
-            setHeroClass(useHero);
-            setPlayerHp(Math.max(2, 5 + activeSkills.maxHp + heroCfg.hpBonus));
-            setShields(activeSkills.startShield + heroCfg.shieldBonus);
-          } else if (localGold > 0 || localTotalSkillLevels > 0 || localBest > 0) {
-            fetch('/api/boss-tower/save', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                gold: localGold,
-                bestFloor: Math.max(1, localBest),
-                heroClass: localHero,
-                skillsByHero: localSkillsByHero
-              })
-            }).catch(() => {});
+          const activeSkills = srvByHero[srvHero];
+          const heroCfg = getHeroClassConfig(srvHero);
+          setGold(srvGold);
+          setBestFloor(srvBest);
+          setSkillsByHero(srvByHero);
+          setHeroClass(srvHero);
+          setPlayerHp(Math.max(2, 5 + activeSkills.maxHp + heroCfg.hpBonus));
+          setShields(activeSkills.startShield + heroCfg.shieldBonus);
+          try {
+            localStorage.removeItem(STORAGE_META_KEY);
+          } catch {
+            // ignore
           }
         } else if (resData.isLoggedIn && !resData.data && (localGold > 0 || localBest > 0)) {
           fetch('/api/boss-tower/save', {
@@ -515,6 +561,11 @@ export default function BossTowerGamePage() {
               skillsByHero: localSkillsByHero
             })
           }).catch(() => {});
+          try {
+            localStorage.removeItem(STORAGE_META_KEY);
+          } catch {
+            // ignore
+          }
         }
         isAccountLoadedRef.current = true;
       })
@@ -538,23 +589,13 @@ export default function BossTowerGamePage() {
       .catch(() => {});
   }, []);
 
-  // 2. Auto-save Permanent Meta Data to localStorage AND Account DB (/api/boss-tower/save)
+  // 2. Auto-save Permanent Meta Data:
+  //    - Logged-in account -> Cloud DB ONLY (/api/boss-tower/save), never written to guest localStorage
+  //    - Guest (logged out) -> Guest localStorage ONLY (pimwai_boss_tower_guest_v3)
   useEffect(() => {
-    if (!isMetaLoaded) return;
-    try {
-      const payload: SavedMetaData = {
-        gold,
-        bestFloor,
-        skillsByHero,
-        refundedV2: true,
-        heroClass
-      };
-      localStorage.setItem(STORAGE_META_KEY, JSON.stringify(payload));
-    } catch {
-      // ignore
-    }
+    if (!isMetaLoaded || !isAccountLoadedRef.current) return;
 
-    if (isAccountLoggedInRef.current && isAccountLoadedRef.current) {
+    if (isAccountLoggedInRef.current) {
       if (saveAccountTimerRef.current) clearTimeout(saveAccountTimerRef.current);
       saveAccountTimerRef.current = setTimeout(() => {
         fetch('/api/boss-tower/save', {
@@ -568,6 +609,20 @@ export default function BossTowerGamePage() {
           })
         }).catch(() => {});
       }, 900);
+      return;
+    }
+
+    try {
+      const payload: SavedMetaData = {
+        gold,
+        bestFloor,
+        skillsByHero,
+        refundedV2: true,
+        heroClass
+      };
+      localStorage.setItem(STORAGE_META_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore
     }
   }, [gold, bestFloor, skillsByHero, heroClass, isMetaLoaded]);
 
@@ -576,7 +631,7 @@ export default function BossTowerGamePage() {
       text: string,
       isCrit: boolean,
       isGold = false,
-      options?: { target?: 'boss' | 'knight'; isBlock?: boolean; isHurt?: boolean }
+      options?: { target?: 'boss' | 'knight'; isBlock?: boolean; isHurt?: boolean; colorClass?: string }
     ) => {
       const id = Date.now() + Math.random();
       const target = options?.target ?? 'boss';
@@ -593,6 +648,7 @@ export default function BossTowerGamePage() {
             isGold,
             isBlock: options?.isBlock,
             isHurt: options?.isHurt,
+            colorClass: options?.colorClass,
             target,
             xOffset: 0
           }
@@ -605,28 +661,33 @@ export default function BossTowerGamePage() {
     []
   );
 
-  // Reset ONLY the current run (Gold & Skills stay 100% intact!)
+  // Reset ONLY the current run (Gold & Skills stay 100% intact! Supports Stage Warp up to Floor 121)
   const resetRun = useCallback((
     nextLang: 'thai' | 'english' = language,
     nextDiff: 'normal' | 'hard' = difficulty,
     overrideSkills: PermanentSkills = skills,
-    overrideHero: HeroClassId = heroClass
+    overrideHero: HeroClassId = heroClass,
+    overrideStartFloor?: number
   ) => {
     const heroCfg = getHeroClassConfig(overrideHero);
-    const boss1 = getBossForFloor(1, nextDiff);
-    setFloor(1);
-    setBossHp(boss1.maxHp);
-    setBossMaxHp(boss1.maxHp);
+    const desiredStart = overrideStartFloor ?? selectedStartFloor;
+    const startFl = Math.max(1, Math.min(MAX_WARP_FLOOR, Math.floor(desiredStart || 1)));
+    const bossStart = getBossForFloor(startFl, nextDiff);
+    setFloor(startFl);
+    setBossHp(bossStart.maxHp);
+    setBossMaxHp(bossStart.maxHp);
+    bossHpRef.current = bossStart.maxHp;
+    bossMaxHpRef.current = bossStart.maxHp;
     setBossAttackPct(0);
     bossAttackMsRef.current = 0;
     bossStunPauseUntilRef.current = 0;
 
     setPlayerHp(Math.max(2, 5 + overrideSkills.maxHp + heroCfg.hpBonus));
-    setShields(overrideSkills.startShield + heroCfg.shieldBonus);
+    setShields(overrideSkills.startShield + heroCfg.shieldBonus + (startFl >= 121 ? 1 : 0));
 
     const effectiveGolden = Math.min(0.6, heroCfg.goldenChance + overrideSkills.stunPower * 0.03);
-    setCurrentRow(generateRow(1, nextLang, effectiveGolden, heroCfg.wordLengthMode));
-    setNextRow(generateRow(1, nextLang, effectiveGolden, heroCfg.wordLengthMode));
+    setCurrentRow(generateRow(startFl, nextLang, effectiveGolden, heroCfg.wordLengthMode));
+    setNextRow(generateRow(startFl, nextLang, effectiveGolden, heroCfg.wordLengthMode));
     setActiveWordIdx(0);
     setInputBuffer('');
     setRowStatus([]);
@@ -653,15 +714,61 @@ export default function BossTowerGamePage() {
     antiCheatRef.current.reset();
     botDetectedRef.current = false;
     setBotWarningReason(null);
+    mageBurnTicksRef.current = 0;
+    mageBurnDmgRef.current = 0;
+    lastBurnTickRef.current = 0;
+    setIsBossBurning(false);
+    setSkillVfx(null);
+    setTwinArrowVfx(null);
+    setSamuraiWaveVfx(null);
+    setEndlessBlessings([]);
+    setPendingBlessingChestGold(0);
+    setPendingBlessingOptions(null);
     setPhase('ready');
-  }, [language, difficulty, skills, heroClass]);
+  }, [language, difficulty, skills, heroClass, selectedStartFloor]);
 
-  // Auto-sync existing local bestFloor to global leaderboard once loaded (for logged-in users)
-  useEffect(() => {
-    if (!isMetaLoaded || bestFloor <= 0) return;
-    submitLeaderboardScore(bestFloor, liveWpm);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isMetaLoaded]);
+  const handlePickEndlessBlessing = useCallback(
+    (blessing: EndlessBlessing) => {
+      setEndlessBlessings((prev) => [...prev, blessing.id]);
+      const blessingColorMap: Record<EndlessBlessing['iconType'], string> = {
+        sword: 'text-rose-400',
+        coin: 'text-emerald-300',
+        heart: 'text-indigo-300',
+        crit: 'text-amber-300',
+        slow: 'text-sky-300',
+        stun: 'text-violet-300'
+      };
+      const colorClass = blessingColorMap[blessing.iconType] ?? 'text-amber-300';
+
+      if (blessing.id === 'aegis_restore') {
+        const nextHp = playerHpRef.current + 2;
+        playerHpRef.current = nextHp;
+        setPlayerHp(nextHp);
+        const nextSh = shieldsRef.current + 2;
+        shieldsRef.current = nextSh;
+        setShields(nextSh);
+        spawnFloatingText('+2 ♥ +2 โล่', false, false, { target: 'knight', colorClass });
+      } else {
+        spawnFloatingText(blessing.tag, true, true, { target: 'knight', colorClass });
+      }
+      if (sfxEnabled) playRpgSfx('victory');
+      setPendingBlessingOptions(null);
+      setPendingBlessingChestGold(0);
+      bossStunPauseUntilRef.current = Date.now() + 900;
+    },
+    [sfxEnabled, spawnFloatingText]
+  );
+
+  const handleSelectStartFloor = useCallback(
+    (startFl: number) => {
+      const maxUnlockedWarp =
+        bestFloor >= 120 ? MAX_WARP_FLOOR : Math.min(MAX_WARP_FLOOR, Math.floor(bestFloor / 10) * 10 + 1);
+      const clamped = Math.max(1, Math.min(maxUnlockedWarp, startFl));
+      setSelectedStartFloor(clamped);
+      resetRun(language, difficulty, skills, heroClass, clamped);
+    },
+    [bestFloor, language, difficulty, skills, heroClass, resetRun]
+  );
 
   useEffect(() => {
     if (!isMetaLoaded) return;
@@ -804,12 +911,13 @@ export default function BossTowerGamePage() {
     // Balanced Rank EXP based on real words typed + accuracy + stage bosses cleared × User's Rank Multiplier!
     const accPct = totalChars > 0 ? Math.round((correctChars / totalChars) * 100) : 100;
     const accMul = 0.6 + (accPct / 100) * 0.4;
-    const diffExpMul = difficulty === 'hard' ? 1.15 : 1.0;
+    const diffExpMul = difficulty === 'hard' ? 1.35 : 1.0;
+    const endlessExpBonus = endlessDepth.expMul * (endlessMod?.expMul ?? 1);
     const stageClearBonus = Math.floor(bossesDefeated / 10) * 25;
     const baseExp = wordsCleared * 8 * accMul + stageClearBonus;
     const earnedExp =
       wordsCleared > 0
-        ? Math.max(5, Math.round(baseExp * diffExpMul * rankExpMultiplier))
+        ? Math.max(5, Math.round(baseExp * diffExpMul * endlessExpBonus * rankExpMultiplier))
         : 0;
 
     setRunExpEarned(earnedExp);
@@ -883,9 +991,118 @@ export default function BossTowerGamePage() {
     playerHpRef.current = playerHp;
   }, [playerHp]);
 
-  // Boss Attack Gauge Loop
+  // Shared Boss Defeat + Floor Advance handler (supports normal hits, Knight Counter, and Mage Burn!)
+  const defeatCurrentBoss = useCallback(
+    (goldDelayMs: number = 220) => {
+      const endlessGoldBonus = endlessDepth.goldMul * (endlessMod?.goldMul ?? 1);
+      const diffGoldMul = difficulty === 'hard' ? 1.35 : 1.0;
+      const assassinLootMul = heroClass === 'assassin' ? 1 + passiveStats.assassinKillGoldBonus : 1;
+      const rewardGold = Math.round(
+        (35 + floor * 12) * goldMul * diffGoldMul * assassinLootMul * (currentBoss.isStageBoss ? 1.5 : 1) * endlessGoldBonus
+      );
+      setGold((g) => g + rewardGold);
+      setGoldPopKey((k) => k + 1);
+      setRunGoldEarned((rg) => rg + rewardGold);
+      setBossesDefeated((prev) => prev + 1);
+      setBestFloor((prev) => {
+        const nextBest = Math.max(prev, floor);
+        if (floor > prev && (floor % 5 === 0 || floor >= 120)) {
+          submitLeaderboardScore(floor, liveWpm);
+        }
+        return nextBest;
+      });
+      if (sfxEnabled) playRpgSfx('victory');
+
+      // 🛡️ Knight Signature Passive: Auto-Shield Regen (+1 Shield every 3 floors, or every 2 floors at Lv.4+!)
+      if (heroClass === 'knight' && floor % passiveStats.knightShieldEveryFloors === 0) {
+        const maxShieldCap = Math.max(1, skills.startShield + heroConfig.shieldBonus);
+        if (shieldsRef.current < maxShieldCap) {
+          const nextSh = Math.min(maxShieldCap, shieldsRef.current + 1);
+          shieldsRef.current = nextSh;
+          setShields(nextSh);
+          setTimeout(() => {
+            spawnFloatingText('SHIELD +1', false, false, { target: 'knight', isBlock: true });
+          }, 180);
+        }
+      }
+
+      const deathId = Date.now() + Math.random();
+      setBossDeathBurst({ id: deathId });
+      setIsArenaShaking(true);
+      setTimeout(() => setIsArenaShaking(false), 280);
+      setTimeout(() => {
+        setBossDeathBurst((cur) => (cur?.id === deathId ? null : cur));
+      }, 740);
+
+      setTimeout(() => {
+        spawnFloatingText(`+${rewardGold.toLocaleString()}G`, false, true);
+      }, goldDelayMs);
+
+      setFloorClearBanner({
+        floor,
+        gold: rewardGold,
+        isNewStage: floor % 10 === 0
+      });
+      setTimeout(() => setFloorClearBanner(null), 1500);
+
+      const nextFloor = floor + 1;
+      const nextBoss = getBossForFloor(nextFloor, difficulty);
+      setFloor(nextFloor);
+      setBossSpawnKey((k) => k + 1);
+      setBossMaxHp(nextBoss.maxHp);
+      setBossHp(nextBoss.maxHp);
+      bossMaxHpRef.current = nextBoss.maxHp;
+      bossHpRef.current = nextBoss.maxHp;
+      bossAttackMsRef.current = 0;
+      setBossAttackPct(0);
+      bossStunPauseUntilRef.current = Date.now() + 700;
+      mageBurnTicksRef.current = 0;
+      mageBurnDmgRef.current = 0;
+      setIsBossBurning(false);
+
+      // ✨ Endless Mode Milestone: Entering Floor 121, clearing Floor 121 after warp (first blessing),
+      // OR clearing every 10 Endless floors (130, 140, 150...) awards a Bonus Chest + 1 Shield + 3-Choice Endless Blessing!
+      if (nextFloor === 121 || (floor === 121 && endlessBlessings.length === 0) || (floor >= 130 && floor % 10 === 0)) {
+        const chestGold = Math.round((400 + floor * 25) * goldMul * diffGoldMul);
+        setGold((g) => g + chestGold);
+        setRunGoldEarned((rg) => rg + chestGold);
+        const nextSh = shieldsRef.current + 1;
+        shieldsRef.current = nextSh;
+        setShields(nextSh);
+        setPendingBlessingChestGold(chestGold);
+        setPendingBlessingOptions(pickRandomEndlessBlessings(3));
+      }
+    },
+    [
+      endlessDepth.goldMul,
+      endlessMod?.goldMul,
+      endlessBlessings.length,
+      currentBoss.isStageBoss,
+      floor,
+      goldMul,
+      submitLeaderboardScore,
+      liveWpm,
+      sfxEnabled,
+      heroClass,
+      skills.startShield,
+      heroConfig.shieldBonus,
+      spawnFloatingText,
+      difficulty
+    ]
+  );
+
+  // Boss Attack Gauge Loop + Mage Burn DoT Tick
   useEffect(() => {
-    if (phase !== 'playing' || isShopOpen || isHeroModalOpen || isLeaderboardOpen || isTutorialOpen) return;
+    if (
+      phase !== 'playing' ||
+      isShopOpen ||
+      isHeroModalOpen ||
+      isLeaderboardOpen ||
+      isTutorialOpen ||
+      isWarpModalOpen ||
+      Boolean(pendingBlessingOptions)
+    )
+      return;
 
     let lastTick = Date.now();
     const interval = setInterval(() => {
@@ -900,6 +1117,34 @@ export default function BossTowerGamePage() {
       }
 
       if (now < bossStunPauseUntilRef.current) return;
+
+      // 🔮 Mage Signature Passive: Arcane Burn DoT (ticks every 1s for 4s)
+      if (
+        heroClass === 'mage' &&
+        mageBurnTicksRef.current > 0 &&
+        bossHpRef.current > 0 &&
+        now - lastBurnTickRef.current >= 1000
+      ) {
+        lastBurnTickRef.current = now;
+        mageBurnTicksRef.current -= 1;
+        if (mageBurnTicksRef.current <= 0) {
+          setIsBossBurning(false);
+        }
+        const burnDmg = Math.max(8, mageBurnDmgRef.current);
+        setTotalDamage((prev) => prev + burnDmg);
+        setBossHitAnim(true);
+        spawnFloatingText(`BURN -${burnDmg}`, false);
+        setTimeout(() => setBossHitAnim(false), 140);
+
+        const nextBurnHp = Math.max(0, bossHpRef.current - burnDmg);
+        bossHpRef.current = nextBurnHp;
+        if (nextBurnHp <= 0) {
+          defeatCurrentBoss(200);
+          return;
+        } else {
+          setBossHp(nextBurnHp);
+        }
+      }
 
       bossAttackMsRef.current += dt;
       const pct = Math.min(100, (bossAttackMsRef.current / effectiveBossIntervalMs) * 100);
@@ -919,6 +1164,33 @@ export default function BossTowerGamePage() {
           setIsKnightBlocking(true);
           setTimeout(() => setIsKnightBlocking(false), 480);
           spawnFloatingText('BLOCKED!', false, false, { target: 'knight', isBlock: true });
+
+          // 🛡️ Knight Signature Passive: Aegis Counter — reflect scaled % of Boss Max HP!
+          if (heroClass === 'knight' && bossHpRef.current > 0) {
+            const reflectRatio = currentBoss.isStageBoss
+              ? passiveStats.knightReflectBoss
+              : passiveStats.knightReflectNormal;
+            const counterDmg = Math.max(20, Math.round(bossMaxHpRef.current * reflectRatio));
+            setTotalDamage((prev) => prev + counterDmg);
+            setBossHitAnim(true);
+            const burstId = Date.now() + Math.random();
+            setHitBurst({ id: burstId, isCrit: true });
+            setSkillVfx({ id: burstId, type: 'counter' });
+            setTimeout(() => {
+              setHitBurst((cur) => (cur?.id === burstId ? null : cur));
+              setSkillVfx((cur) => (cur?.id === burstId ? null : cur));
+              setBossHitAnim(false);
+            }, 340);
+            spawnFloatingText(`COUNTER -${counterDmg}!`, true);
+
+            const nextCounterHp = Math.max(0, bossHpRef.current - counterDmg);
+            bossHpRef.current = nextCounterHp;
+            if (nextCounterHp <= 0) {
+              defeatCurrentBoss(260);
+            } else {
+              setBossHp(nextCounterHp);
+            }
+          }
         } else {
           if (sfxEnabled) playRpgSfx('boss_attack');
           setIsKnightHurt(true);
@@ -940,7 +1212,7 @@ export default function BossTowerGamePage() {
     }, 60);
 
     return () => clearInterval(interval);
-  }, [phase, isShopOpen, isHeroModalOpen, isLeaderboardOpen, isTutorialOpen, effectiveBossIntervalMs, language, floor, sfxEnabled, spawnFloatingText, triggerGameOver]);
+  }, [phase, isShopOpen, isHeroModalOpen, isLeaderboardOpen, isTutorialOpen, isWarpModalOpen, pendingBlessingOptions, effectiveBossIntervalMs, language, floor, sfxEnabled, heroClass, currentBoss.isStageBoss, spawnFloatingText, triggerGameOver, defeatCurrentBoss]);
 
   useEffect(() => {
     const unsubscribe = subscribeCapsLock((isOn) => {
@@ -1008,40 +1280,127 @@ export default function BossTowerGamePage() {
     });
 
     if (isExactMatch) {
-      const nextCombo = combo + 1;
-      setCombo(nextCombo);
-      setMaxCombo((prev) => Math.max(prev, nextCombo));
+      let nextCombo = combo + 1;
       setWordsCleared((prev) => prev + 1);
       setRowStatus((prev) => [...prev, 'correct']);
 
       const comboMul = Math.min(comboMaxMul, 1 + nextCombo * comboStepPerHit);
       const isCrit = activeItem.isGolden || Math.random() < critChance;
       const baseDmg = Math.max(14, activeItem.word.length * 6);
-      const finalDmg = Math.max(12, Math.round(baseDmg * atkMul * comboMul * (isCrit ? critDmgMul : 1)));
+      let finalDmg = Math.max(12, Math.round(baseDmg * atkMul * comboMul * (isCrit ? critDmgMul : 1)));
 
-      // Knight Dash-to-Boss Animation + Impact Sparks & Crit Shake
-      setIsCritSlash(isCrit);
+      // === CLASS SIGNATURE SKILLS ===
+      let isSwordsmanCleave = false;
+      let isSwordsmanExecute = false;
+      let isArcherTwinShot = false;
+      let archerTwinBonusDmg = 0;
+      let isMageMeteor = false;
+
+      // ⚔️ Samurai: Double Slash (every 4th combo) + Execute (if hit leaves Boss <= executePct -> instant kill!)
+      if (heroClass === 'swordsman') {
+        if (nextCombo % 4 === 0) {
+          isSwordsmanCleave = true;
+          finalDmg = Math.round(finalDmg * passiveStats.samuraiDoubleMul);
+        }
+        const remainingAfterHit = bossHp - finalDmg;
+        if (
+          bossHp > 0 &&
+          remainingAfterHit > 0 &&
+          remainingAfterHit / Math.max(1, bossMaxHp) <= passiveStats.samuraiExecutePct
+        ) {
+          isSwordsmanExecute = true;
+          finalDmg = bossHp;
+        }
+      }
+
+      // 🏹 Archer: Piercing Arrow (combo >= 15 adds scaled % remaining Boss HP) + Twin Shot
+      if (heroClass === 'archer') {
+        if (nextCombo >= 15 && bossHp > 0) {
+          finalDmg += Math.max(10, Math.round(bossHp * passiveStats.archerPiercePct));
+        }
+        if (nextCombo % 5 === 0 || Math.random() < passiveStats.archerTwinChance) {
+          isArcherTwinShot = true;
+          archerTwinBonusDmg = Math.max(10, Math.round(finalDmg * passiveStats.archerTwinDmgMul));
+          nextCombo += 1;
+        }
+      }
+
+      // 🔮 Mage: Arcane Meteor on Golden Stun Word + Blazing Burn DoT (4s)
+      if (heroClass === 'mage') {
+        if (activeItem.isGolden) {
+          isMageMeteor = true;
+          finalDmg = Math.round(finalDmg * passiveStats.mageMeteorMul);
+        }
+        mageBurnTicksRef.current = 4;
+        mageBurnDmgRef.current = Math.max(10, Math.round(finalDmg * passiveStats.mageBurnRatio));
+        lastBurnTickRef.current = Date.now();
+        setIsBossBurning(true);
+      }
+
+      setCombo(nextCombo);
+      setMaxCombo((prev) => Math.max(prev, nextCombo));
+
+      const totalHitDmg = finalDmg + archerTwinBonusDmg;
+      const isHeavySpecial = isCrit || isSwordsmanCleave || isSwordsmanExecute || isMageMeteor;
+
+      // Hero Dash / Projectile Animation + Signature Skill VFX
+      if (isSwordsmanCleave && !isSwordsmanExecute) {
+        const waveId = Date.now() + Math.random();
+        setSamuraiWaveVfx({ id: waveId });
+        setTimeout(() => setSamuraiWaveVfx((cur) => (cur?.id === waveId ? null : cur)), 460);
+      }
+      setIsCritSlash(isHeavySpecial);
       setIsKnightDashing(true);
       setTimeout(() => {
         setBossHitAnim(true);
         const burstId = Date.now() + Math.random();
-        setHitBurst({ id: burstId, isCrit });
+        setHitBurst({ id: burstId, isCrit: isHeavySpecial });
         setTimeout(() => {
           setHitBurst((cur) => (cur?.id === burstId ? null : cur));
         }, 400);
 
-        if (isCrit) {
+        if (isHeavySpecial) {
           setIsArenaShaking(true);
           setTimeout(() => setIsArenaShaking(false), 280);
         }
 
-        if (activeItem.isGolden) {
+        if (isSwordsmanExecute) {
+          const vfxId = Date.now() + Math.random();
+          setSkillVfx({ id: vfxId, type: 'execute' });
+          setTimeout(() => setSkillVfx((cur) => (cur?.id === vfxId ? null : cur)), 420);
+          spawnFloatingText(`EXECUTE! -${finalDmg}`, true);
+          if (sfxEnabled) playRpgSfx('crit');
+        } else if (isSwordsmanCleave) {
+          spawnFloatingText(`DOUBLE SLASH -${finalDmg}!`, true);
+          if (sfxEnabled) playRpgSfx('crit');
+          setTimeout(() => {
+            const secondId = Date.now() + Math.random();
+            setHitBurst({ id: secondId, isCrit: true });
+            if (sfxEnabled) playRpgSfx('hit');
+            setTimeout(() => setHitBurst((cur) => (cur?.id === secondId ? null : cur)), 320);
+          }, 140);
+        } else if (isMageMeteor) {
+          const vfxId = Date.now() + Math.random();
+          setSkillVfx({ id: vfxId, type: 'meteor' });
+          setTimeout(() => setSkillVfx((cur) => (cur?.id === vfxId ? null : cur)), 680);
           const pushMs = stunPushbackFraction * effectiveBossIntervalMs;
           bossAttackMsRef.current = Math.max(0, bossAttackMsRef.current - pushMs);
           setBossAttackPct((bossAttackMsRef.current / effectiveBossIntervalMs) * 100);
-          bossStunPauseUntilRef.current = Date.now() + (heroClass === 'mage' ? 1100 : 850);
+          bossStunPauseUntilRef.current = Date.now() + 1800;
           setBossStunnedAnim(true);
-          setTimeout(() => setBossStunnedAnim(false), heroClass === 'mage' ? 1100 : 850);
+          setTimeout(() => setBossStunnedAnim(false), 1800);
+          spawnFloatingText(`METEOR! -${finalDmg}`, true);
+          setTimeout(() => {
+            spawnFloatingText('STUN!', true);
+          }, 150);
+          if (sfxEnabled) playRpgSfx('crit');
+        } else if (activeItem.isGolden) {
+          const pushMs = stunPushbackFraction * effectiveBossIntervalMs;
+          bossAttackMsRef.current = Math.max(0, bossAttackMsRef.current - pushMs);
+          setBossAttackPct((bossAttackMsRef.current / effectiveBossIntervalMs) * 100);
+          bossStunPauseUntilRef.current = Date.now() + 850;
+          setBossStunnedAnim(true);
+          setTimeout(() => setBossStunnedAnim(false), 850);
           spawnFloatingText(`CRIT -${finalDmg}!`, true);
           setTimeout(() => {
             spawnFloatingText('STUN!', true);
@@ -1054,60 +1413,32 @@ export default function BossTowerGamePage() {
           spawnFloatingText(`-${finalDmg}`, false);
           if (sfxEnabled) playRpgSfx('hit');
         }
+
+        // 🏹 Archer Twin Shot staggered 2nd arrow projectile + impact burst
+        if (isArcherTwinShot && archerTwinBonusDmg > 0) {
+          const arrowId = Date.now() + Math.random();
+          setTwinArrowVfx({ id: arrowId });
+          setTimeout(() => setTwinArrowVfx((cur) => (cur?.id === arrowId ? null : cur)), 300);
+          setTimeout(() => {
+            const twinId = Date.now() + Math.random();
+            setHitBurst({ id: twinId, isCrit: true });
+            spawnFloatingText(`TWIN SHOT -${archerTwinBonusDmg}!`, true);
+            if (sfxEnabled) playRpgSfx('hit');
+            setTimeout(() => setHitBurst((cur) => (cur?.id === twinId ? null : cur)), 320);
+          }, 140);
+        }
+
         setTimeout(() => setBossHitAnim(false), 180);
       }, 90);
       setTimeout(() => setIsKnightDashing(false), 290);
 
-      setTotalDamage((prev) => prev + finalDmg);
+      setTotalDamage((prev) => prev + totalHitDmg);
 
-      const nextHp = Math.max(0, bossHp - finalDmg);
+      const nextHp = Math.max(0, bossHp - totalHitDmg);
+      bossHpRef.current = nextHp;
 
       if (nextHp <= 0) {
-        const endlessGoldMul = currentBoss.isEndless ? 1.35 : 1;
-        const rewardGold = Math.round(
-          (35 + floor * 12) * goldMul * (currentBoss.isStageBoss ? 1.5 : 1) * endlessGoldMul
-        );
-        setGold((g) => g + rewardGold);
-        setGoldPopKey((k) => k + 1);
-        setRunGoldEarned((rg) => rg + rewardGold);
-        setBossesDefeated((prev) => prev + 1);
-        setBestFloor((prev) => {
-          const nextBest = Math.max(prev, floor);
-          if (floor > prev && (floor % 5 === 0 || floor >= 120)) {
-            submitLeaderboardScore(floor, liveWpm);
-          }
-          return nextBest;
-        });
-        if (sfxEnabled) playRpgSfx('victory');
-
-        const deathId = Date.now() + Math.random();
-        setBossDeathBurst({ id: deathId });
-        setIsArenaShaking(true);
-        setTimeout(() => setIsArenaShaking(false), 280);
-        setTimeout(() => {
-          setBossDeathBurst((cur) => (cur?.id === deathId ? null : cur));
-        }, 740);
-
-        setTimeout(() => {
-          spawnFloatingText(`+${rewardGold.toLocaleString()}G`, false, true);
-        }, activeItem.isGolden ? 320 : 220);
-
-        setFloorClearBanner({
-          floor,
-          gold: rewardGold,
-          isNewStage: floor % 10 === 0
-        });
-        setTimeout(() => setFloorClearBanner(null), 1500);
-
-        const nextFloor = floor + 1;
-        const nextBoss = getBossForFloor(nextFloor, difficulty);
-        setFloor(nextFloor);
-        setBossSpawnKey((k) => k + 1);
-        setBossMaxHp(nextBoss.maxHp);
-        setBossHp(nextBoss.maxHp);
-        bossAttackMsRef.current = 0;
-        setBossAttackPct(0);
-        bossStunPauseUntilRef.current = Date.now() + 700;
+        defeatCurrentBoss(activeItem.isGolden || isArcherTwinShot ? 320 : 220);
       } else {
         setBossHp(nextHp);
       }
@@ -1164,21 +1495,17 @@ export default function BossTowerGamePage() {
     critDmgMul,
     effectiveBossIntervalMs,
     bossHp,
-    currentBoss.isStageBoss,
-    currentBoss.isEndless,
+    bossMaxHp,
+    defeatCurrentBoss,
     floor,
-    goldMul,
     goldenChance,
     stunPushbackFraction,
     comboStepPerHit,
     comboMaxMul,
     wordLengthMode,
     heroClass,
-    difficulty,
     language,
     sfxEnabled,
-    liveWpm,
-    submitLeaderboardScore,
     spawnFloatingText
   ]);
 
@@ -1189,12 +1516,25 @@ export default function BossTowerGamePage() {
       if (!e.isTrusted) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-      if (isShopOpen || isHeroModalOpen || isLeaderboardOpen || isTutorialOpen) {
+      // Endless Blessing Picker quick-select via keys 1 / 2 / 3
+      if (pendingBlessingOptions && pendingBlessingOptions.length > 0) {
+        if (e.key === '1' || e.key === '2' || e.key === '3') {
+          e.preventDefault();
+          const idx = Number(e.key) - 1;
+          if (pendingBlessingOptions[idx]) {
+            handlePickEndlessBlessing(pendingBlessingOptions[idx]);
+          }
+        }
+        return;
+      }
+
+      if (isShopOpen || isHeroModalOpen || isLeaderboardOpen || isTutorialOpen || isWarpModalOpen) {
         if (e.key === 'Escape' || (isTutorialOpen && e.key === 'Enter')) {
           e.preventDefault();
           setIsShopOpen(false);
           setIsHeroModalOpen(false);
           setIsLeaderboardOpen(false);
+          setIsWarpModalOpen(false);
           if (isTutorialOpen) closeTutorial();
         }
         return;
@@ -1336,7 +1676,7 @@ export default function BossTowerGamePage() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
     };
-  }, [phase, isShopOpen, isHeroModalOpen, isLeaderboardOpen, isTutorialOpen, closeTutorial, language, currentRow, activeWordIdx, inputBuffer, sfxEnabled, resetRun, submitCurrentWord, logBossTowerEvent, floor, liveWpm, totalChars, correctChars, wordsCleared, bossesDefeated]);
+  }, [phase, isShopOpen, isHeroModalOpen, isLeaderboardOpen, isTutorialOpen, isWarpModalOpen, pendingBlessingOptions, handlePickEndlessBlessing, closeTutorial, language, currentRow, activeWordIdx, inputBuffer, sfxEnabled, resetRun, submitCurrentWord, logBossTowerEvent, floor, liveWpm, totalChars, correctChars, wordsCleared, bossesDefeated]);
 
   const accuracy = totalChars > 0 ? Math.round((correctChars / totalChars) * 100) : 100;
   const bossHpPct = bossMaxHp > 0 ? Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100)) : 0;
@@ -1389,47 +1729,74 @@ export default function BossTowerGamePage() {
           {/* === DYNAMIC PIXEL-ART FANTASY BIOME BACKDROP (CHANGES EVERY 10 FLOORS) === */}
           <ArenaBackdrop tier={biomeTier} />
 
-          {/* Top Arena HUD Overlay (Crisp White Pill HUD) */}
-          <div className="absolute top-3.5 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-            {/* Left: Clear Floor + Boss + Stage Progress Capsule */}
-            <div className="flex items-center gap-2">
-              <div className="inline-flex items-center gap-2.5 rounded-full bg-white pl-1.5 pr-3.5 py-1 text-slate-800 shadow-sm tabular-nums">
-                <span className="rounded-full bg-[#3498db] px-2.5 py-0.5 text-[11px] font-black text-white tracking-wide">
+          {/* Top Arena HUD Overlay (Crisp Pixel RPG Plates + Stage Warp Button) */}
+          <div className="absolute top-3 left-3.5 right-3.5 z-20 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+            {/* Left: Pixel RPG Floor + Boss + Endless Status Plates */}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-stretch border-2 border-slate-900 bg-[#fffdf7] text-slate-900 shadow-[3px_3px_0_rgba(15,23,42,0.85)] tabular-nums">
+                <span
+                  className={`inline-flex items-center border-r-2 border-slate-900 px-2.5 py-1 text-[11px] font-black text-white tracking-wide ${
+                    currentBoss.isEndless ? 'bg-purple-700' : 'bg-[#2563eb]'
+                  }`}
+                >
                   ชั้น {floor}
                 </span>
-                <span className="font-extrabold text-slate-800 inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 font-black text-slate-900">
                   {currentBoss.isStageBoss && (
-                    <span className="rounded bg-rose-600 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">
+                    <span className="border border-slate-900 bg-rose-600 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white">
                       BOSS
                     </span>
                   )}
                   <span>{language === 'thai' ? currentBoss.name : currentBoss.englishName}</span>
                 </span>
-                <span className="h-3 w-px bg-slate-200" aria-hidden="true" />
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-slate-500">
-                  <span className="hidden sm:inline">{biomeName}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
-                      floorInStage === 10
-                        ? 'bg-rose-500 text-white'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {floorInStage}/10
-                  </span>
+                <span className="hidden sm:inline-flex items-center border-l-2 border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600">
+                  {biomeName}
+                </span>
+                <span
+                  className={`inline-flex items-center border-l-2 border-slate-900 px-2 py-1 text-[10px] font-black ${
+                    floorInStage === 10
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-800 text-white'
+                  }`}
+                >
+                  {floorInStage}/10
                 </span>
               </div>
-              {currentBoss.isEndless && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-purple-600 px-2.5 py-1 text-[11px] font-black text-white shadow-sm">
-                  ∞ ไร้ขีดจำกัด • ด่าน {currentBoss.stageNumber}
+
+              {endlessBlessings.length > 0 && (
+                <span className="inline-flex items-center border-2 border-slate-900 bg-amber-400 px-2.5 py-1 text-[11px] font-black text-slate-950 shadow-[3px_3px_0_rgba(15,23,42,0.85)]">
+                  พร x{endlessBlessings.length}
                 </span>
               )}
               {combo > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-1 text-white font-extrabold shadow-sm tabular-nums">
-                  <Flame size={13} fill="currentColor" /> {combo}x
+                <span className="inline-flex items-center gap-1 border-2 border-slate-900 bg-orange-500 px-2.5 py-1 text-[11px] font-black text-white shadow-[3px_3px_0_rgba(15,23,42,0.85)] tabular-nums">
+                  <Flame size={12} fill="currentColor" /> {combo}x
                 </span>
               )}
             </div>
+
+            {/* Right: Pixel RPG Stage Warp Button (Visible only before starting / on gameover) */}
+            {canOpenShop && (
+              <button
+                type="button"
+                onClick={() => setIsWarpModalOpen(true)}
+                title="ข้ามด่านเริ่มต้น (สูงสุดชั้น 121)"
+                className="group inline-flex items-stretch border-2 border-slate-900 bg-[#fffdf7] hover:bg-slate-50 text-slate-900 shadow-[3px_3px_0_rgba(15,23,42,0.85)] transition-all hover:-translate-y-0.5 active:translate-y-0 cursor-pointer select-none whitespace-nowrap"
+              >
+                <span
+                  className={`inline-flex items-center justify-center border-r-2 border-slate-900 px-2 py-1 text-white ${
+                    selectedStartFloor >= 121
+                      ? 'bg-purple-700 group-hover:bg-purple-600'
+                      : 'bg-indigo-600 group-hover:bg-indigo-500'
+                  }`}
+                >
+                  <Compass size={13} strokeWidth={2.5} />
+                </span>
+                <span className="inline-flex items-center px-2.5 py-1 text-[11px] font-black tracking-wide">
+                  {selectedStartFloor > 1 ? `เริ่มชั้น ${selectedStartFloor}` : 'ข้ามด่าน'}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Floor Clear Text (Big, Bold, No Background Box) */}
@@ -1474,9 +1841,11 @@ export default function BossTowerGamePage() {
             <div
               className={`relative flex flex-col items-center transition-transform duration-150 ease-out z-20 ${
                 isKnightDashing || isKnightMissing
-                  ? heroConfig.isRanged
-                    ? 'translate-x-5'
-                    : 'translate-x-[52vw] sm:translate-x-[380px] md:translate-x-[480px] lg:translate-x-[560px]'
+                  ? samuraiWaveVfx
+                    ? 'translate-x-0'
+                    : heroConfig.isRanged
+                      ? 'translate-x-5'
+                      : 'translate-x-[52vw] sm:translate-x-[380px] md:translate-x-[480px] lg:translate-x-[560px]'
                   : 'translate-x-0'
               }`}
             >
@@ -1493,9 +1862,11 @@ export default function BossTowerGamePage() {
                     >
                       <div
                         className={`font-black tracking-wide whitespace-nowrap animate-dmg-pop ${
-                          d.isBlock
-                            ? 'text-base sm:text-xl text-amber-300 [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_4px_12px_rgba(251,191,36,0.45)]'
-                            : 'text-lg sm:text-2xl text-rose-400 [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_4px_12px_rgba(15,23,42,0.45)]'
+                          d.colorClass
+                            ? `text-base sm:text-xl ${d.colorClass} [text-shadow:0_2px_0_rgba(15,23,42,0.95),0_4px_12px_rgba(15,23,42,0.5)]`
+                            : d.isBlock
+                              ? 'text-base sm:text-xl text-amber-300 [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_4px_12px_rgba(251,191,36,0.45)]'
+                              : 'text-lg sm:text-2xl text-rose-400 [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_4px_12px_rgba(15,23,42,0.45)]'
                         }`}
                       >
                         {d.text}
@@ -1511,29 +1882,104 @@ export default function BossTowerGamePage() {
                   isKnightDashing || isKnightMissing ? 'opacity-0' : 'opacity-100'
                 }`}
               >
-                {Array.from({ length: playerMaxHp }).map((_, i) => {
-                  const isAlive = i < playerHp;
-                  const isShieldCoated = isAlive && shields > 0 && i >= Math.max(0, playerHp - shields);
+                {(() => {
+                  const totalHearts = Math.max(playerMaxHp, playerHp);
+                  return Array.from({ length: totalHearts }).map((_, i) => {
+                    const isAlive = i < playerHp;
+                    const isShieldCoated = isAlive && shields > 0 && i >= Math.max(0, playerHp - shields);
 
-                  return (
-                    <Heart
-                      key={i}
-                      size={playerMaxHp > 7 ? 15 : 18}
-                      strokeWidth={isShieldCoated ? 2.8 : 2}
-                      className={
-                        isShieldCoated
-                          ? 'text-amber-300 fill-rose-500'
-                          : isAlive
-                            ? 'text-rose-500 fill-rose-500'
-                            : 'text-white fill-white'
-                      }
-                    />
-                  );
-                })}
+                    return (
+                      <Heart
+                        key={i}
+                        size={totalHearts > 7 ? 15 : 18}
+                        strokeWidth={isShieldCoated ? 2.8 : 2}
+                        className={
+                          isShieldCoated
+                            ? 'text-amber-300 fill-rose-500'
+                            : isAlive
+                              ? 'text-rose-500 fill-rose-500'
+                              : 'text-white fill-white'
+                        }
+                      />
+                    );
+                  });
+                })()}
               </div>
 
               <div className="relative flex flex-col items-center">
-                <PixelKnight
+                {/* Archer 2nd Twin-Shot Arrow flying straight across the arena */}
+              {twinArrowVfx && (
+                <svg
+                  key={twinArrowVfx.id}
+                  viewBox="0 0 40 12"
+                  shapeRendering="crispEdges"
+                  className="pointer-events-none absolute left-14 sm:left-16 top-10 sm:top-12 z-30 w-40 h-10 sm:w-48 sm:h-12 animate-pixel-projectile"
+                >
+                  <rect x="0" y="5" width="16" height="2" fill="#fef08a" opacity="0.55" />
+                  <rect x="6" y="4" width="10" height="1" fill="#f59e0b" opacity="0.65" />
+                  <rect x="6" y="7" width="10" height="1" fill="#f59e0b" opacity="0.65" />
+                  <rect x="13" y="3" width="4" height="2" fill="#10b981" />
+                  <rect x="13" y="7" width="4" height="2" fill="#10b981" />
+                  <rect x="15" y="5" width="18" height="2" fill="#ffffff" />
+                  <rect x="31" y="2" width="3" height="8" fill="#f59e0b" />
+                  <rect x="34" y="3" width="3" height="6" fill="#fef08a" />
+                  <rect x="37" y="4" width="2" height="4" fill="#ffffff" />
+                  <rect x="39" y="5" width="1" height="2" fill="#ffffff" />
+                </svg>
+              )}
+
+              {/* Samurai DOUBLE SLASH: 2 Giant Blazing Crimson-Gold Crescent Sword Waves flying across the arena! */}
+              {samuraiWaveVfx && (
+                <>
+                  <svg
+                    key={`sw1-${samuraiWaveVfx.id}`}
+                    viewBox="0 0 22 28"
+                    shapeRendering="crispEdges"
+                    className="pointer-events-none absolute left-10 sm:left-12 -top-2 z-30 w-24 h-28 sm:w-28 sm:h-32 animate-pixel-projectile drop-shadow-[0_0_10px_rgba(244,63,94,0.85)]"
+                  >
+                    <rect x="4" y="1" width="5" height="2" fill="#9f1239" />
+                    <rect x="8" y="3" width="6" height="3" fill="#e11d48" />
+                    <rect x="12" y="6" width="6" height="4" fill="#f43f5e" />
+                    <rect x="14" y="10" width="6" height="8" fill="#f43f5e" />
+                    <rect x="12" y="18" width="6" height="4" fill="#f43f5e" />
+                    <rect x="8" y="22" width="6" height="3" fill="#e11d48" />
+                    <rect x="4" y="25" width="5" height="2" fill="#9f1239" />
+                    {/* Blazing White-Gold Leading Edge */}
+                    <rect x="10" y="4" width="3" height="3" fill="#fde047" />
+                    <rect x="14" y="7" width="3" height="4" fill="#ffffff" />
+                    <rect x="16" y="11" width="4" height="6" fill="#ffffff" />
+                    <rect x="14" y="17" width="3" height="4" fill="#ffffff" />
+                    <rect x="10" y="21" width="3" height="3" fill="#fde047" />
+                    {/* Trailing Wind Streaks */}
+                    <rect x="0" y="10" width="8" height="2" fill="#fda4af" opacity="0.65" />
+                    <rect x="2" y="16" width="7" height="2" fill="#f43f5e" opacity="0.6" />
+                  </svg>
+                  <svg
+                    key={`sw2-${samuraiWaveVfx.id}`}
+                    viewBox="0 0 22 28"
+                    shapeRendering="crispEdges"
+                    style={{ animationDelay: '105ms' }}
+                    className="pointer-events-none absolute left-10 sm:left-12 top-0 z-30 w-24 h-28 sm:w-28 sm:h-32 animate-pixel-projectile opacity-0 drop-shadow-[0_0_10px_rgba(251,191,36,0.85)]"
+                  >
+                    <rect x="4" y="1" width="5" height="2" fill="#b45309" />
+                    <rect x="8" y="3" width="6" height="3" fill="#f43f5e" />
+                    <rect x="12" y="6" width="6" height="4" fill="#fbbf24" />
+                    <rect x="14" y="10" width="6" height="8" fill="#fbbf24" />
+                    <rect x="12" y="18" width="6" height="4" fill="#fbbf24" />
+                    <rect x="8" y="22" width="6" height="3" fill="#f43f5e" />
+                    <rect x="4" y="25" width="5" height="2" fill="#b45309" />
+                    {/* Blazing White Core */}
+                    <rect x="14" y="7" width="3" height="4" fill="#fef08a" />
+                    <rect x="16" y="11" width="4" height="6" fill="#ffffff" />
+                    <rect x="14" y="17" width="3" height="4" fill="#fef08a" />
+                    {/* Sakura Petals */}
+                    <rect x="1" y="6" width="2" height="2" fill="#f472b6" />
+                    <rect x="3" y="20" width="2" height="2" fill="#fda4af" />
+                  </svg>
+                </>
+              )}
+
+              <PixelKnight
                   heroClass={heroClass}
                   isDashing={isKnightDashing}
                   isHurt={isKnightHurt}
@@ -1645,6 +2091,220 @@ export default function BossTowerGamePage() {
                       />
                     ))}
                   </div>
+                )}
+
+                {/* === CLASS SIGNATURE SKILL PIXEL VFX === */}
+                {skillVfx?.type === 'meteor' && (
+                  <div key={`skill-meteor-${skillVfx.id}`} className="pointer-events-none absolute -inset-6 z-30 flex items-center justify-center overflow-visible">
+                    {/* Phase 1: Sleek Jagged Molten Meteor with Tapered Fiery Tail */}
+                    <svg
+                      viewBox="0 0 36 36"
+                      shapeRendering="crispEdges"
+                      className="absolute w-36 h-36 sm:w-44 sm:h-44 animate-pixel-meteor"
+                    >
+                      {/* Tapered Fiery Comet Tail (diagonal top-left -> bottom-right) */}
+                      <rect x="1" y="1" width="2" height="2" fill="#dc2626" opacity="0.45" />
+                      <rect x="3" y="2" width="3" height="2" fill="#ef4444" opacity="0.6" />
+                      <rect x="2" y="4" width="3" height="2" fill="#f97316" opacity="0.5" />
+                      <rect x="5" y="4" width="5" height="3" fill="#ef4444" opacity="0.8" />
+                      <rect x="6" y="7" width="5" height="3" fill="#f97316" opacity="0.85" />
+                      <rect x="9" y="7" width="6" height="4" fill="#f97316" />
+                      <rect x="11" y="10" width="7" height="4" fill="#fbbf24" />
+                      <rect x="14" y="13" width="6" height="4" fill="#fef08a" />
+                      {/* Outer Fiery Halo around Rock */}
+                      <rect x="20" y="14" width="6" height="2" fill="#ef4444" />
+                      <rect x="18" y="16" width="10" height="2" fill="#f97316" />
+                      <rect x="16" y="18" width="14" height="8" fill="#f97316" />
+                      <rect x="18" y="26" width="10" height="3" fill="#ef4444" />
+                      <rect x="20" y="29" width="6" height="2" fill="#dc2626" />
+                      {/* Round Jagged Molten Meteor Rock */}
+                      <rect x="20" y="17" width="6" height="2" fill="#451a03" />
+                      <rect x="18" y="19" width="10" height="6" fill="#7c2d12" />
+                      <rect x="20" y="25" width="6" height="2" fill="#451a03" />
+                      {/* Glowing Magma Cracks & Hot Leading Edge */}
+                      <rect x="21" y="19" width="2" height="2" fill="#fbbf24" />
+                      <rect x="23" y="21" width="3" height="2" fill="#fde047" />
+                      <rect x="25" y="22" width="3" height="3" fill="#fef08a" />
+                      <rect x="26" y="23" width="2" height="2" fill="#ffffff" />
+                      {/* Scattered Fire Embers */}
+                      <rect x="10" y="3" width="2" height="2" fill="#fde047" />
+                      <rect x="4" y="11" width="2" height="2" fill="#fb923c" />
+                      <rect x="16" y="9" width="2" height="2" fill="#ffffff" />
+                    </svg>
+
+                    {/* Phase 2: Pure 8-bit Pixel Impact Cross + 12 Crisp Flying Pixel Sparks (zero smooth circles!) */}
+                    <div className="absolute inset-0 flex items-center justify-center animate-pixel-meteor-boom">
+                      <svg
+                        viewBox="0 0 16 16"
+                        shapeRendering="crispEdges"
+                        className="absolute w-24 h-24 sm:w-28 sm:h-28"
+                      >
+                        <rect x="7" y="0" width="2" height="16" fill="#fef08a" />
+                        <rect x="0" y="7" width="16" height="2" fill="#fef08a" />
+                        <rect x="3" y="3" width="2" height="2" fill="#f97316" />
+                        <rect x="11" y="3" width="2" height="2" fill="#f97316" />
+                        <rect x="3" y="11" width="2" height="2" fill="#f97316" />
+                        <rect x="11" y="11" width="2" height="2" fill="#f97316" />
+                        <rect x="5" y="5" width="6" height="6" fill="#facc15" />
+                        <rect x="6" y="6" width="4" height="4" fill="#ffffff" />
+                      </svg>
+                      {[
+                        { sx: '-54px', sy: '-42px', c: '#fde047', sz: 'h-3 w-3' },
+                        { sx: '52px', sy: '-38px', c: '#f97316', sz: 'h-3 w-3' },
+                        { sx: '-60px', sy: '4px', c: '#ef4444', sz: 'h-2.5 w-2.5' },
+                        { sx: '60px', sy: '6px', c: '#fde047', sz: 'h-2.5 w-2.5' },
+                        { sx: '-40px', sy: '44px', c: '#f97316', sz: 'h-3 w-3' },
+                        { sx: '42px', sy: '42px', c: '#ef4444', sz: 'h-3 w-3' },
+                        { sx: '0px', sy: '-58px', c: '#ffffff', sz: 'h-2.5 w-2.5' },
+                        { sx: '0px', sy: '48px', c: '#facc15', sz: 'h-2.5 w-2.5' },
+                        { sx: '-28px', sy: '-24px', c: '#ffffff', sz: 'h-2 w-2' },
+                        { sx: '28px', sy: '-22px', c: '#fde047', sz: 'h-2 w-2' },
+                        { sx: '-26px', sy: '24px', c: '#c084fc', sz: 'h-2 w-2' },
+                        { sx: '26px', sy: '24px', c: '#c084fc', sz: 'h-2 w-2' }
+                      ].map((sp, idx) => (
+                        <span
+                          key={idx}
+                          style={
+                            {
+                              '--sx': sp.sx,
+                              '--sy': sp.sy,
+                              backgroundColor: sp.c
+                            } as React.CSSProperties
+                          }
+                          className={`absolute ${sp.sz} animate-hit-spark`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {skillVfx?.type === 'execute' && (
+                  <div key={`skill-execute-${skillVfx.id}`} className="pointer-events-none absolute -inset-8 z-30 flex items-center justify-center overflow-visible">
+                    {/* Samurai Iaijutsu Execute: Wide Razor Crimson-White Flash Cut + Sakura Petals */}
+                    <svg
+                      viewBox="0 0 48 24"
+                      shapeRendering="crispEdges"
+                      className="absolute w-48 h-24 sm:w-56 sm:h-28 -rotate-12 animate-pixel-slash drop-shadow-[0_0_12px_rgba(244,63,94,0.9)]"
+                    >
+                      <rect x="0" y="11" width="48" height="2" fill="#9f1239" />
+                      <rect x="2" y="10" width="44" height="4" fill="#f43f5e" />
+                      <rect x="6" y="11" width="36" height="2" fill="#ffffff" />
+                      {/* Center Iaijutsu Glint Star */}
+                      <rect x="23" y="2" width="2" height="20" fill="#fde047" />
+                      <rect x="22" y="8" width="4" height="8" fill="#ffffff" />
+                      <rect x="18" y="10" width="12" height="4" fill="#ffffff" />
+                    </svg>
+                    {[
+                      { sx: '-56px', sy: '-26px', c: '#f472b6' },
+                      { sx: '56px', sy: '-22px', c: '#fda4af' },
+                      { sx: '-44px', sy: '28px', c: '#f43f5e' },
+                      { sx: '46px', sy: '24px', c: '#fde047' },
+                      { sx: '-22px', sy: '-42px', c: '#ffffff' },
+                      { sx: '24px', sy: '38px', c: '#f472b6' }
+                    ].map((sp, idx) => (
+                      <span
+                        key={idx}
+                        style={
+                          {
+                            '--sx': sp.sx,
+                            '--sy': sp.sy,
+                            backgroundColor: sp.c
+                          } as React.CSSProperties
+                        }
+                        className="absolute h-2.5 w-2.5 animate-hit-spark"
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {skillVfx?.type === 'cleave' && (
+                  <div key={`skill-cleave-${skillVfx.id}`} className="pointer-events-none absolute -inset-6 z-30 flex items-center justify-center overflow-visible">
+                    {/* Samurai Razor Twin Iaijutsu Diagonal Katana Arcs + Sakura Sparks */}
+                    <svg
+                      viewBox="0 0 36 28"
+                      shapeRendering="crispEdges"
+                      className="absolute w-40 h-32 sm:w-48 sm:h-36 animate-pixel-slash drop-shadow-[0_0_8px_rgba(244,63,94,0.75)]"
+                    >
+                      {/* Upper Razor Katana Cut */}
+                      <rect x="2" y="22" width="5" height="2" fill="#9f1239" />
+                      <rect x="6" y="19" width="6" height="2" fill="#e11d48" />
+                      <rect x="11" y="15" width="7" height="2" fill="#f43f5e" />
+                      <rect x="17" y="11" width="7" height="2" fill="#ffffff" />
+                      <rect x="23" y="7" width="7" height="2" fill="#ffffff" />
+                      <rect x="29" y="4" width="5" height="2" fill="#fde047" />
+                      {/* Lower Parallel Katana Cut */}
+                      <rect x="4" y="25" width="5" height="2" fill="#9f1239" />
+                      <rect x="9" y="22" width="6" height="2" fill="#f43f5e" />
+                      <rect x="15" y="18" width="7" height="2" fill="#fda4af" />
+                      <rect x="21" y="14" width="7" height="2" fill="#ffffff" />
+                      <rect x="27" y="10" width="6" height="2" fill="#fde047" />
+                      {/* Fluttering Pixel Sakura Petals */}
+                      <rect x="10" y="6" width="2" height="2" fill="#f472b6" />
+                      <rect x="28" y="21" width="2" height="2" fill="#fda4af" />
+                      <rect x="20" y="3" width="2" height="2" fill="#ffffff" />
+                    </svg>
+                  </div>
+                )}
+
+                {skillVfx?.type === 'counter' && (
+                  <div key={`skill-counter-${skillVfx.id}`} className="pointer-events-none absolute -inset-4 z-30 flex items-center justify-center">
+                    <svg
+                      viewBox="0 0 24 24"
+                      shapeRendering="crispEdges"
+                      className="w-32 h-32 sm:w-40 sm:h-40 animate-pixel-slash"
+                    >
+                      {/* Golden Aegis Shield Counter Shockwave */}
+                      <rect x="10" y="1" width="4" height="22" fill="#f59e0b" />
+                      <rect x="1" y="10" width="22" height="4" fill="#f59e0b" />
+                      <rect x="5" y="5" width="14" height="14" fill="#facc15" opacity="0.85" />
+                      <rect x="8" y="8" width="8" height="8" fill="#fef08a" />
+                      <rect x="10" y="10" width="4" height="4" fill="#ffffff" />
+                    </svg>
+                  </div>
+                )}
+
+                {/* Mage Blazing Pixel Fire Burn: Wide Single 8-bit Roaring Blaze */}
+                {isBossBurning && heroClass === 'mage' && phase === 'playing' && (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 32 16"
+                    shapeRendering="crispEdges"
+                    className="pointer-events-none absolute -bottom-1 left-1/2 -translate-x-1/2 z-20 w-24 h-12 sm:w-28 sm:h-14 animate-pixel-burn"
+                  >
+                    {/* Floating Sparks */}
+                    <rect x="4" y="1" width="1" height="1" fill="#fde047" />
+                    <rect x="14" y="0" width="2" height="1" fill="#fde047" />
+                    <rect x="26" y="2" width="1" height="1" fill="#fb923c" />
+                    <rect x="21" y="1" width="1" height="1" fill="#fde047" />
+
+                    {/* Outer Crimson-Red Wide Flame Silhouette */}
+                    <rect x="6" y="4" width="2" height="2" fill="#f97316" />
+                    <rect x="15" y="2" width="3" height="2" fill="#f97316" />
+                    <rect x="24" y="4" width="2" height="2" fill="#f97316" />
+                    <rect x="5" y="6" width="5" height="2" fill="#ef4444" />
+                    <rect x="12" y="4" width="8" height="3" fill="#ef4444" />
+                    <rect x="22" y="6" width="5" height="2" fill="#ef4444" />
+                    <rect x="3" y="8" width="26" height="3" fill="#dc2626" />
+                    <rect x="1" y="11" width="30" height="3" fill="#dc2626" />
+                    <rect x="3" y="14" width="26" height="2" fill="#b91c1c" />
+
+                    {/* Mid Blazing Orange Layer */}
+                    <rect x="6" y="7" width="4" height="2" fill="#f97316" />
+                    <rect x="13" y="6" width="6" height="3" fill="#f97316" />
+                    <rect x="22" y="7" width="4" height="2" fill="#f97316" />
+                    <rect x="4" y="9" width="24" height="4" fill="#f97316" />
+                    <rect x="6" y="13" width="20" height="2" fill="#ea580c" />
+
+                    {/* Inner Golden-Yellow Core */}
+                    <rect x="7" y="10" width="4" height="3" fill="#facc15" />
+                    <rect x="13" y="8" width="6" height="5" fill="#facc15" />
+                    <rect x="21" y="10" width="4" height="3" fill="#facc15" />
+                    <rect x="9" y="11" width="14" height="3" fill="#facc15" />
+
+                    {/* White-Hot Base Core */}
+                    <rect x="11" y="12" width="10" height="2" fill="#fef9c3" />
+                    <rect x="14" y="10" width="4" height="2" fill="#fef9c3" />
+                  </svg>
                 )}
 
                 {/* Boss Death Explosion + Flying Gold Coins */}
@@ -2050,6 +2710,7 @@ export default function BossTowerGamePage() {
                 <button
                   type="button"
                   onClick={() => setDifficulty('hard')}
+                  title="โหมดเดือด: มอนเลือด +25% • ตีไว +15% • เงิน +35% • EXP +35%"
                   className={
                     difficulty === 'hard'
                       ? 'text-rose-500 font-extrabold transition cursor-pointer px-0.5 py-0.5'
@@ -2228,6 +2889,7 @@ export default function BossTowerGamePage() {
           maxHpCost={maxHpCost}
           comboCost={comboCost}
           stunCost={stunCost}
+          passiveCost={passiveCost}
           refundNoticeGold={refundNoticeGold}
           onBuySkill={buySkill}
           onClose={() => {
@@ -2266,6 +2928,27 @@ export default function BossTowerGamePage() {
           dontShowAgain={dontShowTutorialAgain}
           onToggleDontShowAgain={setDontShowTutorialAgain}
           onClose={closeTutorial}
+        />
+      )}
+
+      {/* === STAGE WARP / CHECKPOINT MODAL (CAPPED AT FLOOR 120 / ENDLESS 121) === */}
+      {isWarpModalOpen && (
+        <PixelStageWarpModal
+          bestFloor={bestFloor}
+          selectedStartFloor={selectedStartFloor}
+          onSelectStartFloor={handleSelectStartFloor}
+          onClose={() => setIsWarpModalOpen(false)}
+        />
+      )}
+
+      {/* === ENDLESS ROGUELIKE BLESSING PICKER MODAL === */}
+      {pendingBlessingOptions && pendingBlessingOptions.length > 0 && (
+        <PixelEndlessBlessingModal
+          floor={floor}
+          options={pendingBlessingOptions}
+          activeBlessingCount={endlessBlessings.length}
+          bonusChestGold={pendingBlessingChestGold}
+          onPick={handlePickEndlessBlessing}
         />
       )}
 

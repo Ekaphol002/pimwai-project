@@ -1,13 +1,18 @@
 "use client";
 
 import React from 'react';
-import { X } from 'lucide-react';
+import { X, Lock, Infinity as InfinityIcon } from 'lucide-react';
 import BossAvatar from './BossAvatar';
 import PixelKnight from './PixelKnight';
+import ArenaBackdrop, { getBiomeName } from './ArenaBackdrop';
 import {
   HERO_CLASSES,
   HERO_SKILL_TREES,
+  PASSIVE_MAX_LEVEL,
+  getBossForFloor,
   getHeroClassConfig,
+  getHeroPassiveStats,
+  type EndlessBlessing,
   type HeroClassId,
   type MonsterSpriteId,
   type PermanentSkills,
@@ -108,11 +113,21 @@ function PixelSkillIcon({ type }: { type: SkillKey | 'coin' | 'anvil' | 'skull' 
       )}
       {type === 'coin' && (
         <>
-          <rect x="3" y="1" width="6" height="10" fill="#d97706" />
-          <rect x="2" y="2" width="8" height="8" fill="#f59e0b" />
-          <rect x="3" y="2" width="6" height="8" fill="#fde047" />
-          <rect x="5" y="3" width="2" height="6" fill="#d97706" />
-          <rect x="4" y="3" width="1" height="2" fill="#ffffff" />
+          <rect x="4" y="1" width="4" height="10" fill="#78350f" />
+          <rect x="2" y="2" width="8" height="8" fill="#78350f" />
+          <rect x="1" y="4" width="10" height="4" fill="#78350f" />
+          <rect x="4" y="2" width="4" height="8" fill="#d97706" />
+          <rect x="3" y="3" width="6" height="6" fill="#d97706" />
+          <rect x="2" y="4" width="8" height="4" fill="#d97706" />
+          <rect x="4" y="2" width="4" height="7" fill="#facc15" />
+          <rect x="3" y="3" width="6" height="5" fill="#facc15" />
+          <rect x="2" y="4" width="7" height="4" fill="#facc15" />
+          <rect x="4" y="2" width="3" height="1" fill="#fef08a" />
+          <rect x="3" y="3" width="1" height="2" fill="#ffffff" />
+          <rect x="4" y="3" width="1" height="1" fill="#ffffff" />
+          <rect x="5" y="4" width="2" height="4" fill="#b45309" />
+          <rect x="4" y="5" width="4" height="2" fill="#b45309" />
+          <rect x="5" y="5" width="2" height="2" fill="#fef08a" />
         </>
       )}
       {type === 'anvil' && (
@@ -291,6 +306,7 @@ interface PixelSkillShopModalProps {
   maxHpCost: number;
   comboCost: number;
   stunCost: number;
+  passiveCost: number;
   refundNoticeGold?: number;
   onBuySkill: (key: SkillKey) => void;
   onClose: () => void;
@@ -317,11 +333,17 @@ export function PixelSkillShopModal({
   maxHpCost,
   comboCost,
   stunCost,
+  passiveCost,
   refundNoticeGold = 0,
   onBuySkill,
   onClose
 }: PixelSkillShopModalProps) {
   const heroCfg = getHeroClassConfig(heroClass);
+  const passiveLv = Math.max(0, Math.min(PASSIVE_MAX_LEVEL, skills.passive ?? 0));
+  const passiveStats = getHeroPassiveStats(heroClass, passiveLv);
+  const isPassiveMax = passiveLv >= PASSIVE_MAX_LEVEL;
+  const canAffordPassive = !isPassiveMax && gold >= passiveCost;
+
   const costMap: Record<SkillKey, number> = {
     atk: atkCost,
     crit: critCost,
@@ -330,7 +352,8 @@ export function PixelSkillShopModal({
     startShield: shieldCost,
     maxHp: maxHpCost,
     comboMaster: comboCost,
-    stunPower: stunCost
+    stunPower: stunCost,
+    passive: passiveCost
   };
 
   const skillItems = HERO_SKILL_TREES[heroClass].map((meta) => ({
@@ -364,7 +387,7 @@ export function PixelSkillShopModal({
         role="dialog"
         aria-modal="true"
         aria-label="ร้านอัปเกรดสกิล"
-        className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
+        className="relative max-h-[92vh] w-full max-w-3xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
       >
         {/* === PIXEL GUILD HEADER BANNER === */}
         <div className="relative overflow-hidden border-b-4 border-slate-900 px-5 py-4 sm:px-6 sm:py-5">
@@ -423,6 +446,54 @@ export function PixelSkillShopModal({
               <span>ระบบคืนเงินอัปเกรดสกิลเดิมให้แล้ว +{refundNoticeGold.toLocaleString()}G! เลือกอัปสกิลประจำตัวละครที่ชอบได้เลย</span>
             </div>
           )}
+
+          {/* Upgradeable Signature Class Passive Skill Card */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 border-2 border-slate-900 bg-white px-4 py-3 shadow-[3px_3px_0_#cbd5e1]">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="border border-slate-900 bg-amber-500 px-2 py-0.5 text-[10px] font-black text-white">
+                  สกิลติดตัว
+                </span>
+                <span className="text-sm font-black text-slate-900">{heroCfg.passiveName}</span>
+                <span className="border border-slate-900 bg-slate-900 px-1.5 py-0.5 text-[10px] font-black text-amber-300 tabular-nums">
+                  {isPassiveMax ? 'MAX' : `Lv.${passiveLv + 1}`}
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-semibold text-slate-600 leading-relaxed">
+                {passiveStats.desc}
+              </p>
+              {/* 5-Pip Pixel Upgrade Bar */}
+              <div className="mt-2 flex items-center gap-1">
+                {Array.from({ length: PASSIVE_MAX_LEVEL }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`h-2 w-5 border border-slate-900 ${
+                      i < passiveLv ? 'bg-amber-400' : 'bg-slate-200'
+                    }`}
+                  />
+                ))}
+                <span className="ml-1.5 text-[10px] font-black text-slate-500 tabular-nums">
+                  {passiveLv}/{PASSIVE_MAX_LEVEL}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={!canAffordPassive}
+              onClick={() => onBuySkill('passive')}
+              className={`shrink-0 min-w-[104px] border-2 px-3 py-2 text-center text-xs font-black transition-all tabular-nums ${
+                isPassiveMax
+                  ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                  : canAffordPassive
+                    ? 'border-slate-900 bg-amber-500 hover:bg-amber-400 text-white shadow-[0_3px_0_#78350f] active:translate-y-[1px] active:shadow-none cursor-pointer'
+                    : 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+              }`}
+            >
+              {isPassiveMax ? 'เต็มแล้ว' : `${passiveCost.toLocaleString()} G`}
+            </button>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             {skillItems.map((item) => {
               const isMax = item.maxLevel !== null && item.level >= item.maxLevel;
@@ -799,7 +870,7 @@ export function PixelHeroSelectModal({
         role="dialog"
         aria-modal="true"
         aria-label="เลือกตัวละคร"
-        className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
+        className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
       >
         {/* === PIXEL HERO TAVERN HEADER === */}
         <div className="relative overflow-hidden border-b-4 border-slate-900 px-5 py-4 sm:px-6 sm:py-5">
@@ -1028,7 +1099,7 @@ export function PixelLeaderboardModal({
 
         {/* === LEADERBOARD LIST (LOGGED-IN PLAYERS ONLY) === */}
         <div
-          className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5"
+          className="flex-1 overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden p-4 sm:p-5 space-y-2.5"
           style={{
             backgroundImage:
               'radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px)',
@@ -1224,7 +1295,7 @@ export function PixelTutorialModal({
         role="dialog"
         aria-modal="true"
         aria-label="วิธีเล่นหอคอยปราบบอส"
-        className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
+        className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
       >
         {/* === PIXEL GUIDE HEADER === */}
         <div className="relative overflow-hidden border-b-4 border-slate-900 px-5 py-4 sm:px-6 sm:py-5">
@@ -1336,6 +1407,396 @@ export function PixelTutorialModal({
           >
             เข้าใจแล้ว ลุยเลย!
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ================= 6. STAGE WARP / CHECKPOINT MODAL (CAPPED AT FLOOR 120 / ENDLESS 121) ================= */
+interface PixelStageWarpModalProps {
+  bestFloor: number;
+  selectedStartFloor: number;
+  onSelectStartFloor: (startFloor: number) => void;
+  onClose: () => void;
+}
+
+export function PixelStageWarpModal({
+  bestFloor,
+  selectedStartFloor,
+  onSelectStartFloor,
+  onClose
+}: PixelStageWarpModalProps) {
+  const stages = Array.from({ length: 12 }, (_, idx) => {
+    const stageNum = idx + 1;
+    const startFloor = idx * 10 + 1; // 1, 11, 21, ..., 111
+    const unlocked = stageNum === 1 || bestFloor >= startFloor - 1;
+    const stageBoss = getBossForFloor(stageNum * 10, 'normal');
+    return {
+      stageNum,
+      startFloor,
+      endFloor: stageNum * 10,
+      biomeName: getBiomeName(stageNum),
+      bossSpriteId: stageBoss.spriteId,
+      bossTier: stageBoss.tier,
+      unlocked
+    };
+  });
+
+  const endlessUnlocked = bestFloor >= 120;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="เลือกด่านเริ่มต้น (ข้ามด่าน)"
+        className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
+      >
+        <div className="relative overflow-hidden border-b-4 border-slate-900 px-5 py-4 sm:px-6">
+          <PixelShopBannerBg />
+          <div className="relative z-10 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg sm:text-xl font-black tracking-wide text-white [text-shadow:0_2px_0_#0f172a]">
+                ข้ามด่านเริ่มต้น (วาร์ปหอคอย)
+              </h2>
+              <p className="text-xs font-semibold text-slate-200 [text-shadow:0_1px_0_#0f172a]">
+                เลือกวาร์ปเริ่มจากด่านที่เคยผ่านแล้วได้สูงสุดถึงด่าน 12 / โหมดไร้ขีดจำกัด (ชั้น 121)
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ปิดหน้าต่าง"
+              className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-slate-900 bg-slate-100 text-slate-800 shadow-[2px_2px_0_#0f172a] transition hover:bg-rose-500 hover:text-white cursor-pointer"
+            >
+              <X size={18} strokeWidth={3} />
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="p-4 sm:p-6 space-y-4"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px)',
+            backgroundSize: '12px 12px'
+          }}
+        >
+          {/* 12 Visual Pixel Biome + Stage Boss Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+            {stages.map((st) => {
+              const isSelected = selectedStartFloor === st.startFloor;
+              return (
+                <button
+                  key={st.stageNum}
+                  type="button"
+                  disabled={!st.unlocked}
+                  onClick={() => {
+                    onSelectStartFloor(st.startFloor);
+                    onClose();
+                  }}
+                  className={`group flex flex-col overflow-hidden text-left border-2 transition-all ${
+                    !st.unlocked
+                      ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                      : isSelected
+                        ? 'border-blue-600 bg-blue-50 shadow-[4px_4px_0_#1d4ed8] -translate-y-0.5 cursor-pointer'
+                        : 'border-slate-900 bg-white shadow-[3px_3px_0_#cbd5e1] hover:-translate-y-1 hover:border-blue-600 hover:shadow-[4px_4px_0_#3b82f6] cursor-pointer'
+                  }`}
+                >
+                  {/* Mini Pixel Biome Banner + Stage Boss Portrait */}
+                  <div className={`relative h-16 w-full overflow-hidden border-b-2 border-slate-900 bg-slate-800 ${!st.unlocked ? 'grayscale opacity-55' : ''}`}>
+                    <ArenaBackdrop tier={st.stageNum} />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/55 via-transparent to-slate-950/20" />
+                    <span className="absolute top-1.5 left-1.5 z-10 border border-slate-900 bg-slate-900/85 px-1.5 py-0.5 text-[10px] font-black text-white">
+                      ด่าน {st.stageNum}
+                    </span>
+                    <span
+                      className={`absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 text-[10px] font-black ${
+                        isSelected
+                          ? 'bg-blue-600 text-white border border-white/60'
+                          : 'bg-white/95 text-slate-800 border border-slate-900/60'
+                      }`}
+                    >
+                      ชั้น {st.startFloor}
+                    </span>
+                    <div className="absolute right-2 bottom-0.5 z-10 transition-transform duration-200 group-hover:scale-110">
+                      <BossAvatar
+                        tier={st.bossTier}
+                        spriteId={st.bossSpriteId}
+                        isHit={false}
+                        isAttacking={false}
+                        isStunned={false}
+                        sizeClass="w-11 h-11"
+                        disableIdle
+                      />
+                    </div>
+                    {!st.unlocked && (
+                      <div className="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/45">
+                        <Lock size={18} className="text-white drop-shadow" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Card Footer: Biome Name */}
+                  <div className="px-2.5 py-2 flex items-center justify-between gap-1 bg-white">
+                    <span className={`text-xs font-black truncate ${st.unlocked ? 'text-slate-800' : 'text-slate-400'}`}>
+                      {st.biomeName}
+                    </span>
+                    {isSelected && (
+                      <span className="shrink-0 h-2 w-2 rounded-full bg-blue-600" />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Endless Mode Cosmic Banner Card (Capped at Floor 121!) */}
+          <button
+            type="button"
+            disabled={!endlessUnlocked}
+            onClick={() => {
+              onSelectStartFloor(121);
+              onClose();
+            }}
+            className={`relative w-full overflow-hidden border-2 text-left transition-all ${
+              !endlessUnlocked
+                ? 'border-slate-300 bg-slate-100 text-slate-400 cursor-not-allowed'
+                : selectedStartFloor === 121
+                  ? 'border-purple-900 shadow-[4px_4px_0_#581c87] -translate-y-0.5 cursor-pointer'
+                  : 'border-slate-900 shadow-[4px_4px_0_#7e22ce] hover:-translate-y-0.5 cursor-pointer'
+            }`}
+          >
+            {endlessUnlocked && (
+              <div className="pointer-events-none absolute inset-0 opacity-90">
+                <ArenaBackdrop tier={12} />
+                <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-purple-950/75 to-slate-950/65" />
+              </div>
+            )}
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11px] font-black ${
+                      endlessUnlocked
+                        ? 'border-amber-300 bg-amber-400 text-amber-950'
+                        : 'border-slate-300 bg-slate-200 text-slate-500'
+                    }`}
+                  >
+                    <InfinityIcon size={12} />
+                    โหมดไร้ขีดจำกัด
+                  </span>
+                  <span className={`text-sm sm:text-base font-black ${endlessUnlocked ? 'text-white [text-shadow:0_2px_0_#0f172a]' : 'text-slate-500'}`}>
+                    เริ่มที่ชั้น 121 (สูงสุดที่ข้ามได้)
+                  </span>
+                </div>
+                <p className={`mt-1 text-xs font-semibold ${endlessUnlocked ? 'text-purple-100' : 'text-slate-400'}`}>
+                  {endlessUnlocked
+                    ? 'รับพรเสริมพลัง Roguelike ทันที + มอนสเตอร์ติดสถานะพิเศษทุก 10 ชั้น + โบนัสเงินและ EXP พุ่งตามความลึก!'
+                    : 'เคลียร์ด่าน 12 (ชั้น 120) เพื่อปลดล็อกทางลัดเข้าสู่โหมดไร้ขีดจำกัด'}
+                </p>
+              </div>
+              {!endlessUnlocked ? (
+                <Lock size={18} className="text-slate-400 shrink-0" />
+              ) : (
+                <span className="shrink-0 border-2 border-slate-900 bg-amber-400 hover:bg-amber-300 px-4 py-2 text-xs font-black text-amber-950 shadow-[2px_2px_0_#0f172a]">
+                  วาร์ปไปชั้น 121
+                </span>
+              )}
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ================= 7. ENDLESS MODE BLESSING PICKER MODAL ================= */
+interface PixelEndlessBlessingModalProps {
+  floor: number;
+  options: EndlessBlessing[];
+  activeBlessingCount: number;
+  bonusChestGold?: number;
+  onPick: (blessing: EndlessBlessing) => void;
+}
+
+export function PixelEndlessBlessingModal({
+  floor,
+  options,
+  activeBlessingCount,
+  bonusChestGold = 0,
+  onPick
+}: PixelEndlessBlessingModalProps) {
+  const iconMap: Record<EndlessBlessing['iconType'], SkillKey | 'coin' | 'sword'> = {
+    sword: 'atk',
+    coin: 'coin',
+    heart: 'maxHp',
+    crit: 'crit',
+    slow: 'slow',
+    stun: 'stunPower'
+  };
+
+  const cardThemeMap: Record<
+    EndlessBlessing['iconType'],
+    { topBar: string; iconBg: string; borderHover: string; btnClass: string; tagBg: string }
+  > = {
+    sword: {
+      topBar: 'bg-rose-600',
+      iconBg: 'bg-rose-500',
+      borderHover: 'hover:border-rose-600 hover:shadow-[5px_5px_0_#e11d48]',
+      btnClass: 'bg-rose-600 group-hover:bg-rose-500 shadow-[0_3px_0_#881337]',
+      tagBg: 'bg-rose-600 text-white border-slate-900'
+    },
+    coin: {
+      topBar: 'bg-emerald-600',
+      iconBg: 'bg-emerald-500',
+      borderHover: 'hover:border-emerald-600 hover:shadow-[5px_5px_0_#059669]',
+      btnClass: 'bg-emerald-600 group-hover:bg-emerald-500 shadow-[0_3px_0_#064e3b]',
+      tagBg: 'bg-emerald-600 text-white border-slate-900'
+    },
+    heart: {
+      topBar: 'bg-indigo-600',
+      iconBg: 'bg-indigo-500',
+      borderHover: 'hover:border-indigo-600 hover:shadow-[5px_5px_0_#4f46e5]',
+      btnClass: 'bg-indigo-600 group-hover:bg-indigo-500 shadow-[0_3px_0_#312e81]',
+      tagBg: 'bg-indigo-600 text-white border-slate-900'
+    },
+    crit: {
+      topBar: 'bg-amber-500',
+      iconBg: 'bg-amber-500',
+      borderHover: 'hover:border-amber-600 hover:shadow-[5px_5px_0_#d97706]',
+      btnClass: 'bg-amber-600 group-hover:bg-amber-500 shadow-[0_3px_0_#92400e]',
+      tagBg: 'bg-amber-600 text-white border-slate-900'
+    },
+    slow: {
+      topBar: 'bg-sky-600',
+      iconBg: 'bg-sky-500',
+      borderHover: 'hover:border-sky-600 hover:shadow-[5px_5px_0_#0284c7]',
+      btnClass: 'bg-sky-600 group-hover:bg-sky-500 shadow-[0_3px_0_#0c4a6e]',
+      tagBg: 'bg-sky-600 text-white border-slate-900'
+    },
+    stun: {
+      topBar: 'bg-violet-600',
+      iconBg: 'bg-violet-600',
+      borderHover: 'hover:border-violet-600 hover:shadow-[5px_5px_0_#7c3aed]',
+      btnClass: 'bg-violet-600 group-hover:bg-violet-500 shadow-[0_3px_0_#4c1d95]',
+      tagBg: 'bg-violet-600 text-white border-slate-900'
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4 backdrop-blur-[2px]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="เลือกพรโหมดไร้ขีดจำกัด"
+        className="w-full max-w-3xl overflow-hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[10px_10px_0_rgba(15,23,42,0.7)] animate-modal-pop"
+      >
+        {/* Clean Pixel Endless Shrine Header */}
+        <div className="relative overflow-hidden border-b-4 border-slate-900 bg-[#14192d] text-white">
+          {/* Crisp pixel starfield & corner trim */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 320 64"
+            preserveAspectRatio="none"
+            shapeRendering="crispEdges"
+            className="pointer-events-none absolute inset-0 h-full w-full opacity-90"
+          >
+            <rect x="0" y="0" width="320" height="64" fill="#14192d" />
+            <rect x="0" y="0" width="320" height="4" fill="#1e293b" />
+            <rect x="0" y="56" width="320" height="8" fill="#0f172a" />
+            <rect x="18" y="12" width="2" height="2" fill="#334155" />
+            <rect x="96" y="8" width="2" height="2" fill="#fbbf24" opacity="0.55" />
+            <rect x="158" y="14" width="3" height="3" fill="#818cf8" opacity="0.45" />
+            <rect x="212" y="10" width="2" height="2" fill="#fbbf24" opacity="0.5" />
+            <rect x="274" y="16" width="2" height="2" fill="#a78bfa" opacity="0.5" />
+            <rect x="132" y="42" width="2" height="2" fill="#475569" />
+            <rect x="242" y="44" width="2" height="2" fill="#475569" />
+          </svg>
+
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-5 py-5 sm:px-6 sm:py-5">
+            <div>
+              <span className="inline-block border-2 border-slate-950 bg-amber-400 px-2.5 py-0.5 text-[11px] font-black tracking-wide text-slate-950 shadow-[2px_2px_0_#020617]">
+                ENDLESS BLESSING • ชั้น {floor}
+              </span>
+              <h2 className="mt-2 text-xl sm:text-2xl font-black tracking-wide text-white [text-shadow:0_2px_0_#020617]">
+                เลือกพรเสริมพลัง 1 อย่างสำหรับรอบนี้
+              </h2>
+            </div>
+
+            <div className="flex flex-col items-end gap-1.5">
+              <span className="border-2 border-slate-950 bg-violet-600 px-3 py-1 text-xs font-black text-white shadow-[2px_2px_0_#020617]">
+                พรที่สะสม: {activeBlessingCount} ชิ้น
+              </span>
+              {bonusChestGold > 0 && (
+                <span className="border-2 border-slate-950 bg-amber-400 px-2.5 py-0.5 text-[11px] font-black text-slate-950 shadow-[2px_2px_0_#020617]">
+                  โบนัสหีบชั้นลึก +{bonusChestGold.toLocaleString()}G
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Crisp Gold Accent Divider Strip */}
+          <div className="relative z-10 h-1.5 w-full bg-amber-400 border-t-2 border-slate-950" />
+        </div>
+
+        {/* 3 Clean Pixel RPG Blessing Cards */}
+        <div
+          className="p-4 sm:p-6"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.24) 1px, transparent 1px)',
+            backgroundSize: '12px 12px'
+          }}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {options.map((item, idx) => {
+              const theme = cardThemeMap[item.iconType];
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onPick(item)}
+                  className={`group relative flex flex-col justify-between overflow-hidden text-center border-2 border-slate-900 bg-white shadow-[4px_4px_0_#334155] transition-all hover:-translate-y-1.5 active:translate-y-0 cursor-pointer ${theme.borderHover}`}
+                >
+                  {/* Crisp Solid Top Color Accent Bar */}
+                  <div className={`h-2.5 w-full ${theme.topBar} border-b-2 border-slate-900`} />
+
+                  {/* Keycap Shortcut */}
+                  <kbd className="absolute top-4 right-3 border-2 border-slate-800 bg-slate-100 px-2 py-0.5 text-[11px] font-black text-slate-800 shadow-[1px_1px_0_#0f172a]">
+                    {idx + 1}
+                  </kbd>
+
+                  {/* Card Body */}
+                  <div className="flex flex-1 flex-col items-center justify-between px-4 pt-5 pb-4">
+                    <div className="flex flex-col items-center">
+                      <div
+                        className={`flex h-14 w-14 items-center justify-center border-2 border-slate-900 ${theme.iconBg} p-2.5 shadow-[3px_3px_0_#0f172a] transition-transform duration-200 group-hover:scale-110`}
+                      >
+                        <PixelSkillIcon type={iconMap[item.iconType]} />
+                      </div>
+                      <h3 className="mt-3.5 text-base font-black text-slate-900">{item.name}</h3>
+                      <span className={`mt-1.5 inline-block border px-2.5 py-0.5 text-[11px] font-black ${theme.tagBg}`}>
+                        {item.tag}
+                      </span>
+                      <p className="mt-2.5 text-xs font-semibold text-slate-600 leading-relaxed">
+                        {item.desc}
+                      </p>
+                    </div>
+
+                    <div
+                      className={`mt-5 w-full border-2 border-slate-900 py-2 text-center text-xs font-black text-white transition-all active:translate-y-[1px] ${theme.btnClass}`}
+                    >
+                      เลือกพรนี้ (กด {idx + 1})
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

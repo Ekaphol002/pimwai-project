@@ -14,6 +14,8 @@ export interface HeroClassConfig {
   badgeBg: string;
   summary: string;
   trait: string;
+  passiveName: string;
+  passiveDesc: string;
   wordLengthLabel: string;
   wordLengthMode: WordLengthMode;
   hpBonus: number;
@@ -41,8 +43,10 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     roleTag: 'สมดุล • ถึกทน',
     accentColor: '#2563eb',
     badgeBg: 'bg-blue-600',
-    summary: 'เลือดเยอะ มีโล่ติดตัวตั้งแต่เริ่ม ดาเมจและความยาวคำสมดุล',
+    summary: 'เลือดเยอะ มีโล่ติดตัว สะท้อนดาเมจบอสและซ่อมเกราะอัตโนมัติได้',
     trait: 'HP +2 • โล่เริ่มต้น +1 • คำความยาวกลาง',
+    passiveName: 'โล่สะท้อน & ซ่อมเกราะ',
+    passiveDesc: 'กันบอสตีได้จะสะท้อนดาเมจ 20% เลือดบอส (12% บอสใหญ่) + ฟื้นโล่ +1 ทุก 3 ชั้น',
     wordLengthLabel: 'คำกลาง',
     wordLengthMode: 'normal',
     hpBonus: 2,
@@ -57,13 +61,15 @@ export const HERO_CLASSES: HeroClassConfig[] = [
   },
   {
     id: 'swordsman',
-    name: 'นักดาบ',
-    englishName: 'Swordsman',
+    name: 'ซามูไร',
+    englishName: 'Samurai',
     roleTag: 'ดาเมจหนัก',
     accentColor: '#e11d48',
     badgeBg: 'bg-rose-600',
-    summary: 'ฟันหนักสุดในทุกสาย ดาเมจแรงสะใจ แต่ต้องพิมพ์คำที่ยาวขึ้น',
+    summary: 'ซามูไรดาบคาตานะฟันหนักสุดในทุกสาย มีท่าอิไอฟันเบิ้ลและประหารบอสเลือดน้อย',
     trait: 'ดาเมจ x1.48 • คริ +5% • คำยาว',
+    passiveName: 'อิไอฟันเบิ้ล & ประหาร',
+    passiveDesc: 'ทุกคำที่ 4 ฟันอิไอเบิ้ลแรง x2.4 + ถ้าฟันแล้วบอสเหลือเลือดต่ำกว่า 20% ประหารตายทันที!',
     wordLengthLabel: 'คำยาว',
     wordLengthMode: 'long',
     hpBonus: 0,
@@ -83,8 +89,10 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     roleTag: 'ยิงรัว • คำสั้น',
     accentColor: '#059669',
     badgeBg: 'bg-emerald-600',
-    summary: 'คำสั้นพิมพ์รัวไวมาก ปั่นคอมโบต่อเนื่องได้ง่าย ดาเมจต่อคำเบาหน่อย',
+    summary: 'คำสั้นพิมพ์รัวไวมาก ยิงลูกธนูแฝดซ้ำ 2 ดอก ปั่นคอมโบเจาะเกราะได้ไวสุด',
     trait: 'คำสั้นพิเศษ • ดาเมจ x0.74 • คริ +8%',
+    passiveName: 'ศรแฝด & เจาะเกราะ',
+    passiveDesc: 'โอกาส 30% (100% ทุกคำที่ 5) ยิงซ้ำฟรี +85% และคอมโบ +2 • คอมโบ 15x+ เจาะเกราะ +3% HP',
     wordLengthLabel: 'คำสั้น',
     wordLengthMode: 'short',
     hpBonus: -1,
@@ -104,8 +112,10 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     roleTag: 'คุมเกม • สตั้นรัว',
     accentColor: '#7c3aed',
     badgeBg: 'bg-violet-600',
-    summary: 'ออกคำทองสตั้นบ่อยกว่าสายอื่น 2 เท่า และผลักเกจบอสแรงมาก แลกกับคำยาว',
+    summary: 'ออกคำทองสตั้นบ่อย 2 เท่า เผาไหม้บอสต่อเนื่องและเรียกอุกกาบาตถล่มได้',
     trait: 'โอกาสคำสตั้น 34% • ผลักเกจ 52% • คำยาว',
+    passiveName: 'คำสาปเผาไหม้ & อุกกาบาต',
+    passiveDesc: 'ร่ายโดนจะเผาบอสต่อเนื่อง 4 วิ + คำทองเรียกอุกกาบาตแรง x2.6 และสตั้นนานขึ้น!',
     wordLengthLabel: 'คำยาว',
     wordLengthMode: 'long',
     hpBonus: -1,
@@ -127,6 +137,8 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     badgeBg: 'bg-cyan-600',
     summary: 'สายคริติคอลสุดเดือด พิมพ์คล่องคำสั้น-กลาง ระเบิดดาเมจคริแรง แต่ตัวบาง',
     trait: 'คริ +22% • ดาเมจคริ +0.45x • HP -1',
+    passiveName: 'เงาสังหารคริติคอล',
+    passiveDesc: 'โอกาสคริและแรงคริสูงสุดในเกม พร้อมฟาร์มเงินดรอปไวพิเศษ',
     wordLengthLabel: 'สั้น-กลาง',
     wordLengthMode: 'fast',
     hpBonus: -1,
@@ -422,8 +434,8 @@ export function getBossForFloor(
   let attackIntervalMs: number;
 
   if (isEndless) {
-    // Endless Mode (Floor 121+): continues seamlessly above Stage 12 and scales infinitely!
-    const endlessAnchorHp = isStageBoss ? 4800 : 3300;
+    // Endless Mode (Floor 121+): continues seamlessly above Stage 12 (3,600 HP) and scales infinitely!
+    const endlessAnchorHp = isStageBoss ? 5400 : 3800;
     const endlessScale = Math.pow(1.045, endlessFloor);
     maxHp = Math.round(endlessAnchorHp * endlessScale * diffHpMul);
     const endlessBaseMs = Math.max(2700, 4050 - endlessFloor * 14);
@@ -541,6 +553,8 @@ export function pickBattleWord(
   let minLen = floor <= 2 ? 2 : floor <= 5 ? 3 : 4;
   let maxLen = floor <= 2 ? 6 : floor <= 5 ? 8 : 10;
 
+  let preferFullPool = false;
+
   if (wordLengthMode === 'short') {
     minLen = 2;
     maxLen = floor <= 3 ? 4 : 5;
@@ -548,8 +562,15 @@ export function pickBattleWord(
     minLen = 2;
     maxLen = floor <= 3 ? 5 : 6;
   } else if (wordLengthMode === 'long') {
-    minLen = floor <= 2 ? 5 : 6;
-    maxLen = 13;
+    // ซามูไร & นักเวท: ออกคำยาวเป็นหลัก (~72%) แต่มีคำสั้นปนมาด้วย (~28%) ให้จังหวะพิมพ์ลื่นขึ้น
+    if (Math.random() < 0.28) {
+      minLen = 2;
+      maxLen = 5;
+    } else {
+      minLen = floor <= 2 ? 5 : 6;
+      maxLen = 13;
+      preferFullPool = true;
+    }
   }
 
   const normalizedFocus = focusKey && focusKey.length === 1 ? focusKey.toLowerCase() : '';
@@ -581,7 +602,7 @@ export function pickBattleWord(
 
   if (!chosen) {
     // Search within the preferred length range across the active pool
-    const searchLimit = wordLengthMode === 'long' ? pool.length : maxPoolIdx;
+    const searchLimit = preferFullPool ? pool.length : maxPoolIdx;
     for (let attempt = 0; attempt < 45; attempt++) {
       const candidate = pool[Math.floor(Math.random() * searchLimit)];
       if (!candidate) continue;
@@ -717,7 +738,8 @@ export type SkillKey =
   | 'startShield'
   | 'maxHp'
   | 'comboMaster'
-  | 'stunPower';
+  | 'stunPower'
+  | 'passive';
 
 export interface PermanentSkills {
   atk: number;
@@ -728,6 +750,7 @@ export interface PermanentSkills {
   maxHp: number;
   comboMaster: number;
   stunPower: number;
+  passive: number;
 }
 
 export const DEFAULT_SKILLS: PermanentSkills = {
@@ -738,8 +761,62 @@ export const DEFAULT_SKILLS: PermanentSkills = {
   startShield: 0,
   maxHp: 0,
   comboMaster: 0,
-  stunPower: 0
+  stunPower: 0,
+  passive: 0
 };
+
+export const PASSIVE_MAX_LEVEL = 5;
+
+export function getHeroPassiveStats(heroClass: HeroClassId, passiveLevel: number) {
+  const lv = Math.max(0, Math.min(PASSIVE_MAX_LEVEL, Math.floor(passiveLevel || 0)));
+  // Knight
+  const knightReflectNormal = 0.2 + lv * 0.04; // 20% -> 40%
+  const knightReflectBoss = 0.12 + lv * 0.025; // 12% -> 24.5%
+  const knightShieldEveryFloors = lv >= 3 ? 2 : 3;
+  // Samurai (swordsman)
+  const samuraiDoubleMul = 2.4 + lv * 0.22; // 2.4x -> 3.5x
+  const samuraiExecutePct = 0.2 + lv * 0.02; // 20% -> 30%
+  // Archer
+  const archerTwinChance = 0.3 + lv * 0.08; // 30% -> 70%
+  const archerTwinDmgMul = 0.85 + lv * 0.07; // 85% -> 120%
+  const archerPiercePct = 0.03 + lv * 0.006; // 3% -> 6%
+  // Mage
+  const mageMeteorMul = 2.6 + lv * 0.25; // 2.6x -> 3.85x
+  const mageBurnRatio = 0.3 + lv * 0.06; // 30% -> 60%
+  // Assassin
+  const assassinCritBonus = 0.25 + lv * 0.15; // +0.25x -> +1.00x
+  const assassinKillGoldBonus = 0.1 + lv * 0.08; // +10% -> +50%
+
+  let desc = '';
+  if (heroClass === 'knight') {
+    desc = `กันบอสตีได้สะท้อนดาเมจ ${Math.round(knightReflectNormal * 100)}% เลือดมอน (${(knightReflectBoss * 100).toFixed(1).replace(/\.0$/, '')}% บอสใหญ่) + ฟื้นโล่ +1 ทุก ${knightShieldEveryFloors} ชั้น`;
+  } else if (heroClass === 'swordsman') {
+    desc = `ทุกคำที่ 4 ปล่อยคลื่นดาบคู่แรง x${samuraiDoubleMul.toFixed(2).replace(/0$/, '')} + ถ้าฟันแล้วบอสเหลือเลือดต่ำกว่า ${Math.round(samuraiExecutePct * 100)}% ประหารทันที!`;
+  } else if (heroClass === 'archer') {
+    desc = `โอกาส ${Math.round(archerTwinChance * 100)}% (100% ทุกคำที่ 5) ยิงศรแฝดแรง +${Math.round(archerTwinDmgMul * 100)}% และคอมโบ +2 • คอมโบ 15x+ เจาะเกราะ +${(archerPiercePct * 100).toFixed(1).replace(/\.0$/, '')}% HP`;
+  } else if (heroClass === 'mage') {
+    desc = `คำทองเรียกอุกกาบาตแรง x${mageMeteorMul.toFixed(2).replace(/0$/, '')} สตั้น 1.8 วิ + เผาไหม้ ${Math.round(mageBurnRatio * 100)}% ดาเมจ/วิ นาน 4 วิ`;
+  } else {
+    desc = `ติดคริติคอลแรงขึ้นอีก +${assassinCritBonus.toFixed(2)}x + ปราบมอนรับโบนัสทองปล้นอีก +${Math.round(assassinKillGoldBonus * 100)}%`;
+  }
+
+  return {
+    lv,
+    knightReflectNormal,
+    knightReflectBoss,
+    knightShieldEveryFloors,
+    samuraiDoubleMul,
+    samuraiExecutePct,
+    archerTwinChance,
+    archerTwinDmgMul,
+    archerPiercePct,
+    mageMeteorMul,
+    mageBurnRatio,
+    assassinCritBonus,
+    assassinKillGoldBonus,
+    desc
+  };
+}
 
 export type SkillsByHero = Record<HeroClassId, PermanentSkills>;
 
@@ -835,6 +912,17 @@ export const HERO_SKILL_TREES: Record<HeroClassId, HeroSkillMeta[]> = {
 };
 
 export function getHeroSkillMeta(heroClass: HeroClassId, key: SkillKey): HeroSkillMeta {
+  if (key === 'passive') {
+    const heroCfg = getHeroClassConfig(heroClass);
+    return {
+      key: 'passive',
+      name: heroCfg.passiveName,
+      maxLevel: PASSIVE_MAX_LEVEL,
+      iconBg: 'bg-amber-500',
+      pipColor: 'bg-amber-500',
+      formatDesc: () => heroCfg.passiveDesc
+    };
+  }
   const list = HERO_SKILL_TREES[heroClass] ?? HERO_SKILL_TREES.knight;
   return list.find((s) => s.key === key) ?? list[0];
 }
@@ -858,6 +946,8 @@ export function getSkillUpgradeCost(key: SkillKey, level: number): number {
       return Math.round(110 * Math.pow(1.7, lv));
     case 'stunPower':
       return Math.round(130 * Math.pow(1.85, lv));
+    case 'passive':
+      return Math.round(1200 * Math.pow(2.15, lv));
   }
 }
 
@@ -873,3 +963,159 @@ export function calculateOldFlatSkillsRefund(oldSkills: Record<string, unknown> 
   }
   return totalRefund;
 }
+
+/* ================= ENDLESS MODE: BLESSINGS & MODIFIERS ================= */
+
+export type EndlessBlessingId =
+  | 'berserk_dmg'
+  | 'golden_fortune'
+  | 'aegis_restore'
+  | 'eagle_crit'
+  | 'time_freeze'
+  | 'golden_storm';
+
+export interface EndlessBlessing {
+  id: EndlessBlessingId;
+  name: string;
+  tag: string;
+  desc: string;
+  accentBg: string;
+  iconType: 'sword' | 'coin' | 'heart' | 'crit' | 'slow' | 'stun';
+}
+
+export const ENDLESS_BLESSINGS: EndlessBlessing[] = [
+  {
+    id: 'berserk_dmg',
+    name: 'ดาบคลั่งไร้ขีดจำกัด',
+    tag: 'โจมตี +35%',
+    desc: 'เพิ่มดาเมจทั้งหมดในรอบนี้ +35% ทับซ้อนได้ไม่จำกัด',
+    accentBg: 'bg-rose-600',
+    iconType: 'sword'
+  },
+  {
+    id: 'golden_fortune',
+    name: 'ขุมทรัพย์ทองคำ',
+    tag: 'เงิน +60%',
+    desc: 'เพิ่มเงินดรอปจากมอนสเตอร์และบอส +60% ตลอดรอบนี้',
+    accentBg: 'bg-emerald-600',
+    iconType: 'coin'
+  },
+  {
+    id: 'aegis_restore',
+    name: 'ฟื้นฟูพลังศักดิ์สิทธิ์',
+    tag: '+2 หัวใจ • +2 โล่',
+    desc: 'ฟื้นฟูหัวใจ +2 ดวง และเพิ่มโล่ป้องกันทันที +2 ครั้ง',
+    accentBg: 'bg-indigo-600',
+    iconType: 'heart'
+  },
+  {
+    id: 'eagle_crit',
+    name: 'เนตรคริติคอล',
+    tag: 'คริ +15% • แรง +0.5x',
+    desc: 'เพิ่มโอกาสคริติคอล +15% และเพิ่มตัวคูณแรงคริ +0.50x',
+    accentBg: 'bg-amber-500',
+    iconType: 'crit'
+  },
+  {
+    id: 'time_freeze',
+    name: 'มนตราแช่แข็งเวลา',
+    tag: 'บอสช้าลง +20%',
+    desc: 'ทำให้บอสทุกตัวในรอบนี้ชาร์จโจมตีช้าลงอีก +20%',
+    accentBg: 'bg-sky-600',
+    iconType: 'slow'
+  },
+  {
+    id: 'golden_storm',
+    name: 'พายุคำทองคำ',
+    tag: 'คำทอง +12%',
+    desc: 'เพิ่มโอกาสออกคำทองสตั้น +12% และผลักเกจบอสแรงขึ้น',
+    accentBg: 'bg-violet-600',
+    iconType: 'stun'
+  }
+];
+
+export function pickRandomEndlessBlessings(count: number = 3): EndlessBlessing[] {
+  const pool = [...ENDLESS_BLESSINGS];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+export interface EndlessModifier {
+  id: string;
+  name: string;
+  desc: string;
+  badgeClass: string;
+  bossSpeedMul: number; // <1 = faster boss, >1 = slower boss
+  goldMul: number;
+  expMul: number;
+  playerDmgMul: number;
+  goldenBonus: number;
+}
+
+const ENDLESS_MODIFIERS: EndlessModifier[] = [
+  {
+    id: 'haste',
+    name: 'คลั่งความเร็ว',
+    desc: 'บอสชาร์จไวขึ้น 15% • เงิน x1.5',
+    badgeClass: 'bg-rose-600 text-white',
+    bossSpeedMul: 0.85,
+    goldMul: 1.5,
+    expMul: 1.25,
+    playerDmgMul: 1.0,
+    goldenBonus: 0
+  },
+  {
+    id: 'gilded',
+    name: 'คลังสมบัติทองคำ',
+    desc: 'เงิน x1.8 • EXP x1.5',
+    badgeClass: 'bg-amber-500 text-amber-950',
+    bossSpeedMul: 0.95,
+    goldMul: 1.8,
+    expMul: 1.5,
+    playerDmgMul: 1.0,
+    goldenBonus: 0.05
+  },
+  {
+    id: 'golden_rain',
+    name: 'พายุคำทอง',
+    desc: 'คำทอง +15% • บอสชาร์จไวขึ้น 10% • เงิน x1.4',
+    badgeClass: 'bg-violet-600 text-white',
+    bossSpeedMul: 0.9,
+    goldMul: 1.4,
+    expMul: 1.3,
+    playerDmgMul: 1.0,
+    goldenBonus: 0.15
+  },
+  {
+    id: 'frenzy',
+    name: 'เดือดไร้ขีดจำกัด',
+    desc: 'ผู้เล่นตีแรง +25% • บอสไว 12% • เงิน x2.0',
+    badgeClass: 'bg-fuchsia-600 text-white',
+    bossSpeedMul: 0.88,
+    goldMul: 2.0,
+    expMul: 1.6,
+    playerDmgMul: 1.25,
+    goldenBonus: 0.04
+  }
+];
+
+export function getEndlessModifierForFloor(floor: number): EndlessModifier | null {
+  if (floor <= 120) return null;
+  const endlessStage = Math.floor((floor - 121) / 10);
+  return ENDLESS_MODIFIERS[endlessStage % ENDLESS_MODIFIERS.length];
+}
+
+export function getEndlessDepthBonusMul(floor: number): { goldMul: number; expMul: number } {
+  if (floor <= 120) return { goldMul: 1, expMul: 1 };
+  const depthStages = Math.floor((floor - 121) / 10); // 0 at 121-130, 1 at 131-140...
+  return {
+    goldMul: 1.5 + depthStages * 0.25,
+    expMul: 1.25 + depthStages * 0.2
+  };
+}
+
+export const MAX_WARP_FLOOR = 121; // Stage 1..12 (floors 1..111) + Endless entry (floor 121); capped at 120 cleared!
+
