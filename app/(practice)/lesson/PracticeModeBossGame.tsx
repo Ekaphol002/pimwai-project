@@ -30,6 +30,7 @@ import {
   resolveThaiKeyWithCapsLock,
 } from '@/lib/keyMaps';
 import { soundManager } from '@/lib/soundEffects';
+import { KeystrokeAntiCheat } from '@/lib/antiCheat';
 import {
   getGuestLessonMetaForSave,
   recordGuestLessonResult,
@@ -310,6 +311,8 @@ export default function PracticeModeBossGame({
   });
 
   const isSubmittingRef = useRef(false);
+  const antiCheatRef = useRef(new KeystrokeAntiCheat());
+  const botDetectedRef = useRef(false);
   const popIdRef = useRef(1);
   const dashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -426,7 +429,7 @@ export default function PracticeModeBossGame({
   }, [startTime, isFinished, bossDefeatedAnim, correctCharsTotal, inputBuffer.length, currentTargetWord.length]);
 
   const saveResultToDb = async (wpm: number, accuracy: number, stars: number, duration: number) => {
-    if (isSubmittingRef.current) return;
+    if (isSubmittingRef.current || botDetectedRef.current) return;
     isSubmittingRef.current = true;
     setIsSavingXP(true);
     try {
@@ -518,6 +521,8 @@ export default function PracticeModeBossGame({
 
   const resetBattle = useCallback(() => {
     isSubmittingRef.current = false;
+    antiCheatRef.current.reset();
+    botDetectedRef.current = false;
     if (finishTimerRef.current) clearTimeout(finishTimerRef.current);
     setTokenIndex(0);
     setInputBuffer('');
@@ -689,6 +694,10 @@ export default function PracticeModeBossGame({
       }
 
       if (isFinished || bossDefeatedAnim || !currentTargetWord) return;
+      if (botDetectedRef.current) {
+        event.preventDefault();
+        return;
+      }
 
       if (event.key === 'Shift' || event.key === 'CapsLock') {
         setPressedKey(event.code);
@@ -707,6 +716,12 @@ export default function PracticeModeBossGame({
       if (event.key === ' ') {
         event.preventDefault();
         if (inputBuffer.length > 0) {
+          antiCheatRef.current.recordKeyDown(event.code, event.key, event.keyCode);
+          if (antiCheatRef.current.evaluate().flagged) {
+            botDetectedRef.current = true;
+            toast.error('🛡️ ตรวจพบสคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนด่านนี้', { id: 'lesson-anticheat', duration: 5000 });
+            return;
+          }
           setIsTyping(true);
           setPressedKey('Space');
           soundManager.playKeySound(undefined, event);
@@ -728,6 +743,12 @@ export default function PracticeModeBossGame({
       if (!typedChar || typedChar.length !== 1) return;
 
       event.preventDefault();
+      antiCheatRef.current.recordKeyDown(event.code, event.key, event.keyCode);
+      if (antiCheatRef.current.evaluate().flagged) {
+        botDetectedRef.current = true;
+        toast.error('🛡️ ตรวจพบสคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนด่านนี้', { id: 'lesson-anticheat', duration: 5000 });
+        return;
+      }
       setIsTyping(true);
       setPressedKey(event.code);
       soundManager.playKeySound(undefined, event);
@@ -752,6 +773,7 @@ export default function PracticeModeBossGame({
 
     const handleKeyUp = (event: KeyboardEvent) => {
       if (!event.isTrusted) return;
+      antiCheatRef.current.recordKeyUp(event.code, event.key);
       setPressedKey(null);
       setErrorKey(null);
     };

@@ -4,6 +4,7 @@ import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallba
 import Image from 'next/image';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { KeystrokeAntiCheat } from '@/lib/antiCheat';
 import {
     Clock,
     Timer,
@@ -799,6 +800,8 @@ export default function FarmPage() {
         setTimeLeft(timeLimit);
         setIsFinished(false);
         isFinishedRef.current = false;
+        antiCheatRef.current.reset();
+        botDetectedRef.current = false;
         roundIdRef.current = `rnd_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         setEndTime(null);
     }, [mode, zenType, wordLimit, timeLimit, includePunctuation, includeNumbers, language, quoteLength]);
@@ -891,6 +894,8 @@ export default function FarmPage() {
         setTimeLeft(timeLimit);
         setIsFinished(false);
         isFinishedRef.current = false;
+        antiCheatRef.current.reset();
+        botDetectedRef.current = false;
         roundIdRef.current = `rnd_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
         setEndTime(null);
     }, [timeLimit, wordList]);
@@ -1084,6 +1089,9 @@ export default function FarmPage() {
         const wordsToSync = unsyncedWordsCountRef.current;
         const isSessionFinished = isFinal || isFinishedRef.current;
 
+        // 🛡️ Anti-Cheat: ห้ามซิงค์ EXP/WPM หากตรวจพบสคริปต์พิมพ์อัตโนมัติ
+        if (botDetectedRef.current) return;
+
         // ถ้าไม่มีทั้ง EXP ที่ค้าง และไม่มีเวลาที่ต้องซิงค์ และไม่ได้เป็นการปิดรอบ ให้ข้ามได้เลย
         if (expToSync <= 0 && activeSecondsToSync <= 0 && !isSessionFinished) return;
 
@@ -1113,7 +1121,8 @@ export default function FarmPage() {
             sessionDuration: sessionPlayTimeSecondsRef.current,
             sessionWords: activeWordIdxRef.current,
             sessionExp: roundExpEarnedRef.current,
-            roundId: roundIdRef.current
+            roundId: roundIdRef.current,
+            keyTelemetry: antiCheatRef.current.evaluate()
         });
 
         // 🌟 Backup ลง LocalStorage เผื่อเน็ตหลุดหรือออกจากหน้ากะทันหัน
@@ -1762,10 +1771,22 @@ export default function FarmPage() {
     }, [processSpaceAction, processCharacterAction]);
 
     // 8. Desktop Keyboard Event Handler
+    const antiCheatRef = useRef<KeystrokeAntiCheat>(new KeystrokeAntiCheat());
+    const botDetectedRef = useRef<boolean>(false);
+
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             // 🛡️ Anti-Cheat: ปฏิเสธ Synthetic Event / บอทสคริปต์ที่รันผ่าน Console หรือ Browser Extension (ต้องมาจากคีย์บอร์ดจริงเท่านั้น)
             if (!e.isTrusted) return;
+            if (botDetectedRef.current) {
+                if (e.key === 'Tab') {
+                    e.preventDefault();
+                    resetGame();
+                } else if (e.key.length === 1 || e.key === ' ') {
+                    e.preventDefault();
+                }
+                return;
+            }
 
             if (isAudioModalOpen) {
                 if (e.key === 'Escape') {
@@ -1801,6 +1822,13 @@ export default function FarmPage() {
             // A. Spacebar
             if (e.key === ' ' || e.code === 'Space') {
                 e.preventDefault();
+                antiCheatRef.current.recordKeyDown(e.code, e.key, e.keyCode);
+                const ac = antiCheatRef.current.evaluate();
+                if (ac.flagged) {
+                    botDetectedRef.current = true;
+                    toast.error('🛡️ ตรวจพบสคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนและไม่บันทึก EXP รอบนี้ (กด Tab เพื่อเริ่มใหม่ด้วยมือ)', { id: 'farm-anticheat', duration: 6000 });
+                    return;
+                }
                 processSpaceAction(e);
                 return;
             }
@@ -1827,12 +1855,28 @@ export default function FarmPage() {
 
             if (typedChar.length === 1) {
                 e.preventDefault();
+                antiCheatRef.current.recordKeyDown(e.code, e.key, e.keyCode);
+                const ac = antiCheatRef.current.evaluate();
+                if (ac.flagged) {
+                    botDetectedRef.current = true;
+                    toast.error('🛡️ ตรวจพบสคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนและไม่บันทึก EXP รอบนี้ (กด Tab เพื่อเริ่มใหม่ด้วยมือ)', { id: 'farm-anticheat', duration: 6000 });
+                    return;
+                }
                 processCharacterAction(typedChar, e);
             }
         };
 
+        const handleKeyUp = (e: KeyboardEvent) => {
+            if (!e.isTrusted) return;
+            antiCheatRef.current.recordKeyUp(e.code, e.key);
+        };
+
         window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        window.addEventListener('keyup', handleKeyUp);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+        };
     }, [
         isAudioModalOpen,
         isFinished,

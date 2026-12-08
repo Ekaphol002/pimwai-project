@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { isTelemetrySuspicious } from '@/lib/antiCheat';
 import crypto from 'crypto';
 
 export const dynamic = 'force-dynamic';
@@ -177,6 +178,15 @@ export async function POST(request: Request) {
     const wpm = Math.max(0, Math.min(350, Math.floor(Number(body?.wpm) || 0)));
     const heroClass = VALID_HEROES.has(body?.heroClass) ? String(body.heroClass) : 'knight';
     const difficulty = body?.difficulty === 'hard' ? 'hard' : 'normal';
+
+    // 🛡️ Anti-Cheat: ปฏิเสธการบันทึกอันดับหากตรวจพบ WPM เกินมนุษย์หรือแพตเทิร์น Auto-Typer
+    const acCheck = isTelemetrySuspicious(body?.keyTelemetry, wpm);
+    if (acCheck.suspicious) {
+      return NextResponse.json(
+        { saved: false, reason: 'anticheat_rejected', detail: acCheck.reason },
+        { status: 400 }
+      );
+    }
 
     const existingRows = await prisma.$queryRaw<Array<{ bestFloor: number; bestWpm: number }>>`
       SELECT "bestFloor", "bestWpm"

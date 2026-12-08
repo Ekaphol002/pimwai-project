@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import ConveyorBox from '@/components/ConveyorBox/ConveyorBox';
 import Keyboard from '@/components/Keyboard/Keyboard';
@@ -15,6 +15,7 @@ import {
   resolveThaiKeyWithCapsLock
 } from '@/lib/keyMaps';
 import { soundManager } from '@/lib/soundEffects';
+import { KeystrokeAntiCheat } from '@/lib/antiCheat';
 import { getGuestLessonMetaForSave, recordGuestLessonResult, computeGuestDailyQuests, GuestDailyQuestItem } from '@/lib/guestProgress';
 import { CheckCircle2 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
@@ -165,6 +166,8 @@ export default function PracticeModeWord({
   const [totalXP, setTotalXP] = useState(0);
   const [dailyQuests, setDailyQuests] = useState<GuestDailyQuestItem[]>([]);
   const [isSavingXP, setIsSavingXP] = useState(false);
+  const antiCheatRef = useRef(new KeystrokeAntiCheat());
+  const botDetectedRef = useRef(false);
 
   const handleNextLesson = () => {
     if (nextUrl) {
@@ -190,6 +193,7 @@ export default function PracticeModeWord({
   }, [initialText]);
 
   const saveResultToDb = async (wpm: number, accuracy: number, stars: number, duration: number) => {
+    if (botDetectedRef.current) return;
     setIsSavingXP(true);
     try {
       const guestContext = getGuestLessonMetaForSave(subLessonId);
@@ -308,6 +312,8 @@ export default function PracticeModeWord({
     setFinalTime("0:00");
     setEarnedXP(0);
     setCompletedQuest(null);
+    antiCheatRef.current.reset();
+    botDetectedRef.current = false;
     window.scrollTo(0, 0);
   };
 
@@ -361,6 +367,10 @@ export default function PracticeModeWord({
         return;
       }
       if (isFinished || showIntro) return;
+      if (botDetectedRef.current) {
+        event.preventDefault();
+        return;
+      }
 
       if (!expectedChar || errorEffect !== 'none') {
         // อนุญาตให้กดได้เฉพาะกรณีที่ไม่ได้อยู่ในสถานะ error สั่น
@@ -381,6 +391,14 @@ export default function PracticeModeWord({
 
       const typedKeyCode = event.code;
       let typedKey = event.key;
+      if (typedKey !== 'Backspace') {
+        antiCheatRef.current.recordKeyDown(typedKeyCode, event.key, event.keyCode);
+        if (antiCheatRef.current.evaluate().flagged) {
+          botDetectedRef.current = true;
+          toast.error('🛡️ ตรวจพบสคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนด่านนี้', { id: 'lesson-anticheat', duration: 5000 });
+          return;
+        }
+      }
       setPressedKey(typedKeyCode);
 
       // เล่นเสียงคีย์บอร์ดที่ผู้ใช้เลือกไว้
@@ -484,6 +502,7 @@ export default function PracticeModeWord({
 
     const handleKeyUp = (event: KeyboardEvent) => {
       if (!event.isTrusted) return;
+      antiCheatRef.current.recordKeyUp(event.code, event.key);
       setPressedKey(null);
     };
     window.addEventListener('keydown', handleKeyDown);

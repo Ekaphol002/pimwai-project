@@ -16,6 +16,7 @@ import {
   resolveThaiKeyWithCapsLock
 } from '@/lib/keyMaps';
 import { soundManager } from '@/lib/soundEffects';
+import { KeystrokeAntiCheat } from '@/lib/antiCheat';
 import { getGuestLessonMetaForSave, recordGuestLessonResult, computeGuestDailyQuests, GuestDailyQuestItem } from '@/lib/guestProgress';
 import { CheckCircle2 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
@@ -102,6 +103,8 @@ export default function PracticeModeCharacter({ initialText, subLessonId, nextUr
 
   // ใช้ Ref เพื่อป้องกันการส่งข้อมูลซ้ำ (Double Submit)
   const isSubmittingRef = useRef(false);
+  const antiCheatRef = useRef(new KeystrokeAntiCheat());
+  const botDetectedRef = useRef(false);
 
   const handleNextLesson = () => {
     if (nextUrl) {
@@ -123,7 +126,7 @@ export default function PracticeModeCharacter({ initialText, subLessonId, nextUr
 
   // --- ฟังก์ชันบันทึกผลลง Database ---
   const saveResultToDb = async (wpm: number, accuracy: number, stars: number, duration: number) => {
-    if (isSubmittingRef.current) return; // ป้องกันส่งซ้ำ
+    if (isSubmittingRef.current || botDetectedRef.current) return; // ป้องกันส่งซ้ำและบอท
     isSubmittingRef.current = true;
     setIsSavingXP(true);
 
@@ -228,6 +231,8 @@ export default function PracticeModeCharacter({ initialText, subLessonId, nextUr
     setShowIntro(hasNewKeys); // Show intro on reset เฉพาะเมื่อมี newKeys
     setIsIntroPhase1Complete(false);
     isSubmittingRef.current = false;
+    antiCheatRef.current.reset();
+    botDetectedRef.current = false;
     setCurrentLineIndex(0);
     setCurrentCharInLineIndex(0);
     setIsCurrentCharCorrect(null);
@@ -275,6 +280,10 @@ export default function PracticeModeCharacter({ initialText, subLessonId, nextUr
       }
 
       if (isFinished || showIntro) return; // Disable game input during intro
+      if (botDetectedRef.current) {
+        event.preventDefault();
+        return;
+      }
       if (event.repeat) return; // ป้องกันการกดแช่
 
       // ❌ ลบเงื่อนไขที่บล็อกการพิมพ์ออก (isCurrentCharCorrect !== null) เพื่อให้พิมพ์ต่อเนื่องได้ทันที
@@ -290,6 +299,12 @@ export default function PracticeModeCharacter({ initialText, subLessonId, nextUr
       }
 
       const typedKeyCode = event.code;
+      antiCheatRef.current.recordKeyDown(typedKeyCode, event.key, event.keyCode);
+      if (antiCheatRef.current.evaluate().flagged) {
+        botDetectedRef.current = true;
+        toast.error('🛡️ ตรวจพบสคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนด่านนี้', { id: 'lesson-anticheat', duration: 5000 });
+        return;
+      }
       setPressedKey(typedKeyCode);
       event.preventDefault();
 
@@ -355,6 +370,7 @@ export default function PracticeModeCharacter({ initialText, subLessonId, nextUr
 
     const handleKeyUp = (event: KeyboardEvent) => {
       if (!event.isTrusted) return;
+      antiCheatRef.current.recordKeyUp(event.code, event.key);
       setPressedKey(null);
       setErrorKey(null);
     };

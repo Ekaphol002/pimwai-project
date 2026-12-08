@@ -6,6 +6,7 @@ import { getRankFromExp, calculateRankInfo } from '@/lib/rankUtils';
 import { getStartOfTodayBangkok } from '@/lib/streakUtils';
 import { recordUserActiveDate } from '@/lib/activeDates';
 import { evaluateNewlyCompletedQuests } from '@/lib/questUtils';
+import { isTelemetrySuspicious } from '@/lib/antiCheat';
 
 // 🛡️ In-memory rate limiting map (userId -> timestamp of last request)
 const lastRequestTimeMap = new Map<string, number>();
@@ -45,9 +46,13 @@ export async function POST(request: Request) {
             return NextResponse.json({ success: true, message: "No data to update" });
         }
 
-        // 🛡️ 1. Anti-Cheat: ป้องกัน WPM เกินระดับมนุษย์ (> 250 WPM)
-        if (numWpm > 250) {
-            return NextResponse.json({ error: "Suspicious typing speed detected" }, { status: 400 });
+        // 🛡️ 1. Anti-Cheat: ป้องกัน WPM เกินระดับมนุษย์และพฤติกรรม Auto-Typer
+        const acCheck = isTelemetrySuspicious(body?.keyTelemetry, numWpm);
+        if (acCheck.suspicious) {
+            return NextResponse.json(
+                { error: `Suspicious typing behavior detected (${acCheck.reason})` },
+                { status: 400 }
+            );
         }
 
         // 🛡️ 2. ปลอดภัยและรองรับตัวคูณ EXP สูงสุดทุก Rank (อนุญาตให้รับ EXP ได้เต็มจำนวนสูงสุดถึง 1,000,000 EXP ต่อเซสชัน)

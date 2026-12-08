@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import Navbar from '@/components/Navbar/Navbar';
 import { soundManager } from '@/lib/soundEffects';
+import { KeystrokeAntiCheat } from '@/lib/antiCheat';
 import { resolveThaiKeyWithCapsLock, subscribeCapsLock } from '@/lib/keyMaps';
 import { getEnglishCharFromEvent } from '@/lib/englishWords';
 import { calculateRankInfo, getRankMultiplierConfig } from '@/lib/rankUtils';
@@ -383,6 +384,9 @@ export default function BossTowerGamePage() {
   const isAccountLoggedInRef = useRef<boolean>(false);
   const isAccountLoadedRef = useRef<boolean>(false);
   const saveAccountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const antiCheatRef = useRef<KeystrokeAntiCheat>(new KeystrokeAntiCheat());
+  const botDetectedRef = useRef<boolean>(false);
+  const [botWarningReason, setBotWarningReason] = useState<string | null>(null);
 
   // 1. Load Permanent Save from localStorage first, then sync with Account DB (/api/boss-tower/save)
   useEffect(() => {
@@ -646,6 +650,9 @@ export default function BossTowerGamePage() {
     startTimeRef.current = null;
     setFloatingDmgs([]);
     setFloorClearBanner(null);
+    antiCheatRef.current.reset();
+    botDetectedRef.current = false;
+    setBotWarningReason(null);
     setPhase('ready');
   }, [language, difficulty, skills, heroClass]);
 
@@ -746,7 +753,7 @@ export default function BossTowerGamePage() {
 
   const submitLeaderboardScore = useCallback(
     async (reachedFloor: number, wpmVal: number) => {
-      if (reachedFloor < 1) return;
+      if (reachedFloor < 1 || botDetectedRef.current) return;
       try {
         await fetch('/api/boss-tower/leaderboard', {
           method: 'POST',
@@ -755,7 +762,8 @@ export default function BossTowerGamePage() {
             floor: reachedFloor,
             heroClass,
             wpm: wpmVal,
-            difficulty
+            difficulty,
+            keyTelemetry: antiCheatRef.current.evaluate()
           })
         });
       } catch {
@@ -818,7 +826,7 @@ export default function BossTowerGamePage() {
       detail: `จบรอบที่ชั้น ${reachedFloor} (พ่ายแพ้ให้ ${currentBoss.name})`
     });
 
-    if (earnedExp > 0) {
+    if (earnedExp > 0 && !botDetectedRef.current) {
       const elapsedSec = startTimeRef.current
         ? Math.max(1, Math.min(3600, Math.round((Date.now() - startTimeRef.current) / 1000)))
         : 1;
@@ -836,7 +844,8 @@ export default function BossTowerGamePage() {
           timeSpentSeconds: elapsedSec,
           sessionDuration: elapsedSec,
           isFinalSession: true,
-          roundId: `boss-tower-${Date.now()}`
+          roundId: `boss-tower-${Date.now()}`,
+          keyTelemetry: antiCheatRef.current.evaluate()
         })
       })
         .then(async (res) => {
@@ -1200,6 +1209,10 @@ export default function BossTowerGamePage() {
       }
 
       if (phase !== 'ready' && phase !== 'playing') return;
+      if (botDetectedRef.current) {
+        e.preventDefault();
+        return;
+      }
 
       if (e.key === 'Backspace') {
         e.preventDefault();
@@ -1211,6 +1224,24 @@ export default function BossTowerGamePage() {
       if (e.key === ' ') {
         e.preventDefault();
         if (inputBuffer.length > 0) {
+          antiCheatRef.current.recordKeyDown(e.code, e.key, e.keyCode);
+          const ac = antiCheatRef.current.evaluate();
+          if (ac.flagged) {
+            botDetectedRef.current = true;
+            setBotWarningReason(ac.reason || 'auto_typer');
+            logBossTowerEvent({
+              action: 'run_end',
+              floor,
+              wpm: liveWpm,
+              accuracy: totalChars > 0 ? Math.round((correctChars / totalChars) * 100) : 100,
+              wordsCleared,
+              bossesDefeated,
+              goldAmount: 0,
+              expEarned: 0,
+              detail: `⚠️ Anti-Cheat ตรวจพบ Auto-Typer (${ac.reason}, mean=${ac.meanIkiMs}ms, std=${ac.stdIkiMs}ms, ups=${ac.totalUps}/${ac.totalDowns})`
+            });
+            return;
+          }
           setIsTyping(true);
           soundManager.playKeySound(undefined, e);
           submitCurrentWord();
@@ -1232,6 +1263,25 @@ export default function BossTowerGamePage() {
 
       if (!char || char.length !== 1) return;
       e.preventDefault();
+
+      antiCheatRef.current.recordKeyDown(e.code, e.key, e.keyCode);
+      const liveAc = antiCheatRef.current.evaluate();
+      if (liveAc.flagged) {
+        botDetectedRef.current = true;
+        setBotWarningReason(liveAc.reason || 'auto_typer');
+        logBossTowerEvent({
+          action: 'run_end',
+          floor,
+          wpm: liveWpm,
+          accuracy: totalChars > 0 ? Math.round((correctChars / totalChars) * 100) : 100,
+          wordsCleared,
+          bossesDefeated,
+          goldAmount: 0,
+          expEarned: 0,
+          detail: `⚠️ Anti-Cheat ตรวจพบ Auto-Typer (${liveAc.reason}, mean=${liveAc.meanIkiMs}ms, std=${liveAc.stdIkiMs}ms, ups=${liveAc.totalUps}/${liveAc.totalDowns})`
+        });
+        return;
+      }
 
       if (phase === 'ready') {
         setPhase('playing');
@@ -1275,9 +1325,18 @@ export default function BossTowerGamePage() {
       }
     };
 
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (!e.isTrusted) return;
+      antiCheatRef.current.recordKeyUp(e.code, e.key);
+    };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [phase, isShopOpen, isHeroModalOpen, isLeaderboardOpen, isTutorialOpen, closeTutorial, language, currentRow, activeWordIdx, inputBuffer, sfxEnabled, resetRun, submitCurrentWord]);
+    window.addEventListener('keyup', handleKeyUp);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [phase, isShopOpen, isHeroModalOpen, isLeaderboardOpen, isTutorialOpen, closeTutorial, language, currentRow, activeWordIdx, inputBuffer, sfxEnabled, resetRun, submitCurrentWord, logBossTowerEvent, floor, liveWpm, totalChars, correctChars, wordsCleared, bossesDefeated]);
 
   const accuracy = totalChars > 0 ? Math.round((correctChars / totalChars) * 100) : 100;
   const bossHpPct = bossMaxHp > 0 ? Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100)) : 0;
@@ -1647,6 +1706,18 @@ export default function BossTowerGamePage() {
             aria-label="พื้นที่พิมพ์คำ"
             className="bg-white px-5 py-6 sm:px-8 sm:py-8 flex flex-col items-center gap-5"
           >
+          {botWarningReason && (
+            <div className="w-full px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold flex items-center justify-between gap-3">
+              <span>🛡️ ตรวจพบการใช้สคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนและไม่บันทึกอันดับ/EXP รอบนี้</span>
+              <button
+                type="button"
+                onClick={() => resetRun()}
+                className="shrink-0 px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+              >
+                เริ่มใหม่ด้วยมือ
+              </button>
+            </div>
+          )}
           {/* Progress Header */}
           <div className="flex w-full items-center justify-between gap-4">
             <div className="flex items-center gap-1.5">
