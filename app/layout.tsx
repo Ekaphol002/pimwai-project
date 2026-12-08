@@ -1,7 +1,6 @@
 // app/layout.tsx
 import type { Metadata } from "next";
 import { Sarabun } from "next/font/google";
-import { Nunito } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers/Providers";
 import GlobalAudioPlayer from "@/components/GlobalAudioPlayer/GlobalAudioPlayer";
@@ -10,12 +9,6 @@ const sarabun = Sarabun({
   weight: ['400', '500', '600', '700'],
   subsets: ['thai', 'latin'],
   display: 'swap',
-});
-
-const nunito = Nunito({
-  subsets: ["latin"],
-  weight: ["400", "700"],
-  variable: "--font-nunito",
 });
 
 export const metadata: Metadata = {
