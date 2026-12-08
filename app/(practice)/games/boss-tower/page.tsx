@@ -1443,10 +1443,10 @@ export default function BossTowerGamePage() {
         setBossHp(nextHp);
       }
     } else {
-      // Wrong word on Spacebar -> Knight whiffs/misses & Boss dodges!
+      // Wrong word on Spacebar -> Knight whiffs/misses & Boss dodges! Keep 25% of current combo.
       setRowStatus((prev) => [...prev, 'incorrect']);
       if (sfxEnabled) playRpgSfx('error');
-      setCombo(0);
+      setCombo((prev) => Math.floor(prev * 0.25));
       setIsKnightMissing(true);
       setTimeout(() => {
         setBossDodgeAnim(true);
