@@ -908,13 +908,13 @@ export default function BossTowerGamePage() {
     setBestFloor((prev) => Math.max(prev, reachedFloor));
     submitLeaderboardScore(reachedFloor, liveWpm);
 
-    // Balanced Rank EXP based on real words typed + accuracy + stage bosses cleared × User's Rank Multiplier!
+    // Balanced Rank EXP based on real correct chars typed (fair across all hero word lengths & aligned with Farm Mode)
     const accPct = totalChars > 0 ? Math.round((correctChars / totalChars) * 100) : 100;
     const accMul = 0.6 + (accPct / 100) * 0.4;
-    const diffExpMul = difficulty === 'hard' ? 1.35 : 1.0;
-    const endlessExpBonus = endlessDepth.expMul * (endlessMod?.expMul ?? 1);
-    const stageClearBonus = Math.floor(bossesDefeated / 10) * 25;
-    const baseExp = wordsCleared * 8 * accMul + stageClearBonus;
+    const diffExpMul = difficulty === 'hard' ? 1.05 : 1.0;
+    const endlessExpBonus = reachedFloor > 120 ? 1.05 : 1.0;
+    const stageClearBonus = Math.floor(bossesDefeated / 10) * 10;
+    const baseExp = correctChars * 0.85 * accMul + stageClearBonus;
     const earnedExp =
       wordsCleared > 0
         ? Math.max(5, Math.round(baseExp * diffExpMul * endlessExpBonus * rankExpMultiplier))
@@ -2710,7 +2710,7 @@ export default function BossTowerGamePage() {
                 <button
                   type="button"
                   onClick={() => setDifficulty('hard')}
-                  title="โหมดเดือด: มอนเลือด +25% • ตีไว +15% • เงิน +35% • EXP +35%"
+                  title="โหมดเดือด: มอนเลือด +25% • ตีไว +15% • เงิน +35% • EXP +5%"
                   className={
                     difficulty === 'hard'
                       ? 'text-rose-500 font-extrabold transition cursor-pointer px-0.5 py-0.5'

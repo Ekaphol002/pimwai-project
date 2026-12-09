@@ -1070,7 +1070,7 @@ const ENDLESS_MODIFIERS: EndlessModifier[] = [
   {
     id: 'gilded',
     name: 'คลังสมบัติทองคำ',
-    desc: 'เงิน x1.8 • EXP x1.5',
+    desc: 'เงิน x1.8 • คำทอง +5%',
     badgeClass: 'bg-amber-500 text-amber-950',
     bossSpeedMul: 0.95,
     goldMul: 1.8,

@@ -1596,7 +1596,7 @@ export function PixelStageWarpModal({
                 </div>
                 <p className={`mt-1 text-xs font-semibold ${endlessUnlocked ? 'text-purple-100' : 'text-slate-400'}`}>
                   {endlessUnlocked
-                    ? 'รับพรเสริมพลัง Roguelike ทันที + มอนสเตอร์ติดสถานะพิเศษทุก 10 ชั้น + โบนัสเงินและ EXP พุ่งตามความลึก!'
+                    ? 'รับพรเสริมพลัง Roguelike + มอนสเตอร์ติดสถานะพิเศษทุก 10 ชั้น + โบนัสเงินพุ่งตามความลึก!'
                     : 'เคลียร์ด่าน 12 (ชั้น 120) เพื่อปลดล็อกทางลัดเข้าสู่โหมดไร้ขีดจำกัด'}
                 </p>
               </div>
