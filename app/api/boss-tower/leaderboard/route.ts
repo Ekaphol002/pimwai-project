@@ -30,6 +30,33 @@ async function ensureBossTowerTable() {
   await prisma.$executeRawUnsafe(`
     CREATE INDEX IF NOT EXISTS "BossTowerScore_bestFloor_bestWpm_idx" ON "BossTowerScore"("bestFloor" DESC, "bestWpm" DESC);
   `);
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE "BossTowerScore" ADD COLUMN IF NOT EXISTS "bestHeroClass" TEXT;
+  `);
+  try {
+    await prisma.$executeRawUnsafe(`
+      UPDATE "BossTowerScore" b
+      SET "bestHeroClass" = COALESCE(
+        (
+          SELECT l."heroClass"
+          FROM "BossTowerLog" l
+          WHERE l."userId" = b."userId"
+            AND l."action" = 'run_end'
+            AND l."floor" >= b."bestFloor"
+          ORDER BY l."floor" DESC, l."createdAt" DESC
+          LIMIT 1
+        ),
+        b."heroClass"
+      )
+      WHERE b."bestHeroClass" IS NULL;
+    `);
+  } catch {
+    await prisma.$executeRawUnsafe(`
+      UPDATE "BossTowerScore"
+      SET "bestHeroClass" = "heroClass"
+      WHERE "bestHeroClass" IS NULL;
+    `);
+  }
   tableEnsured = true;
 }
 
@@ -37,7 +64,7 @@ interface LeaderboardRow {
   id: string;
   userId: string;
   bestFloor: number;
-  heroClass: string;
+  bestHeroClass: string | null;
   bestWpm: number;
   difficulty: string;
   updatedAt: Date;
@@ -46,7 +73,7 @@ interface LeaderboardRow {
   image: string | null;
 }
 
-const VALID_HEROES = new Set(['knight', 'swordsman', 'archer', 'mage', 'assassin']);
+const VALID_HEROES = new Set(['knight', 'swordsman', 'archer', 'mage', 'assassin', 'berserker', 'necromancer']);
 
 async function resolveCurrentUserId(): Promise<string | null> {
   const session = await getServerSession(authOptions);
@@ -71,7 +98,7 @@ export async function GET() {
         b.id,
         b."userId",
         b."bestFloor",
-        b."heroClass",
+        COALESCE(b."bestHeroClass", b."heroClass") AS "bestHeroClass",
         b."bestWpm",
         b.difficulty,
         b."updatedAt",
@@ -91,7 +118,7 @@ export async function GET() {
       displayName: r.username || r.name || 'ผู้กล้าไร้นาม',
       image: r.image,
       bestFloor: Number(r.bestFloor) || 1,
-      heroClass: VALID_HEROES.has(r.heroClass) ? r.heroClass : 'knight',
+      heroClass: r.bestHeroClass && VALID_HEROES.has(r.bestHeroClass) ? r.bestHeroClass : 'knight',
       bestWpm: Number(r.bestWpm) || 0,
       difficulty: r.difficulty === 'hard' ? 'hard' : 'normal',
       isEndless: (Number(r.bestFloor) || 1) > 120,
@@ -107,7 +134,7 @@ export async function GET() {
           b.id,
           b."userId",
           b."bestFloor",
-          b."heroClass",
+          COALESCE(b."bestHeroClass", b."heroClass") AS "bestHeroClass",
           b."bestWpm",
           b.difficulty,
           b."updatedAt",
@@ -138,7 +165,7 @@ export async function GET() {
           displayName: own.username || own.name || 'คุณ',
           image: own.image,
           bestFloor: Number(own.bestFloor) || 1,
-          heroClass: VALID_HEROES.has(own.heroClass) ? own.heroClass : 'knight',
+          heroClass: own.bestHeroClass && VALID_HEROES.has(own.bestHeroClass) ? own.bestHeroClass : 'knight',
           bestWpm: Number(own.bestWpm) || 0,
           difficulty: own.difficulty === 'hard' ? 'hard' : 'normal',
           isEndless: (Number(own.bestFloor) || 1) > 120,
@@ -199,8 +226,8 @@ export async function POST(request: Request) {
     if (!existing) {
       const id = crypto.randomUUID();
       await prisma.$executeRaw`
-        INSERT INTO "BossTowerScore" ("id", "userId", "bestFloor", "heroClass", "bestWpm", "difficulty", "updatedAt")
-        VALUES (${id}, ${currentUserId}, ${floor}, ${heroClass}, ${wpm}, ${difficulty}, NOW());
+        INSERT INTO "BossTowerScore" ("id", "userId", "bestFloor", "heroClass", "bestHeroClass", "bestWpm", "difficulty", "updatedAt")
+        VALUES (${id}, ${currentUserId}, ${floor}, ${heroClass}, ${heroClass}, ${wpm}, ${difficulty}, NOW());
       `;
       return NextResponse.json({ saved: true, bestFloor: floor });
     }
@@ -212,7 +239,7 @@ export async function POST(request: Request) {
       await prisma.$executeRaw`
         UPDATE "BossTowerScore"
         SET "bestFloor" = ${floor},
-            "heroClass" = ${heroClass},
+            "bestHeroClass" = ${heroClass},
             "bestWpm" = ${wpm},
             "difficulty" = ${difficulty},
             "updatedAt" = NOW()

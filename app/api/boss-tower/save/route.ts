@@ -8,6 +8,7 @@ import {
   createDefaultSkillsByHero,
   HERO_SKILL_TREES,
   PASSIVE_MAX_LEVEL,
+  sanitizeUnlockedHeroes,
   type HeroClassId,
   type PermanentSkills,
   type SkillKey,
@@ -42,10 +43,37 @@ async function ensureBossTowerSaveColumns() {
   await prisma.$executeRawUnsafe(`
     ALTER TABLE "BossTowerScore" ADD COLUMN IF NOT EXISTS "skillsJson" TEXT NOT NULL DEFAULT '{}';
   `);
+  await prisma.$executeRawUnsafe(`
+    ALTER TABLE "BossTowerScore" ADD COLUMN IF NOT EXISTS "bestHeroClass" TEXT;
+  `);
+  try {
+    await prisma.$executeRawUnsafe(`
+      UPDATE "BossTowerScore" b
+      SET "bestHeroClass" = COALESCE(
+        (
+          SELECT l."heroClass"
+          FROM "BossTowerLog" l
+          WHERE l."userId" = b."userId"
+            AND l."action" = 'run_end'
+            AND l."floor" >= b."bestFloor"
+          ORDER BY l."floor" DESC, l."createdAt" DESC
+          LIMIT 1
+        ),
+        b."heroClass"
+      )
+      WHERE b."bestHeroClass" IS NULL;
+    `);
+  } catch {
+    await prisma.$executeRawUnsafe(`
+      UPDATE "BossTowerScore"
+      SET "bestHeroClass" = "heroClass"
+      WHERE "bestHeroClass" IS NULL;
+    `);
+  }
   columnsEnsured = true;
 }
 
-const VALID_HEROES: HeroClassId[] = ['knight', 'swordsman', 'archer', 'mage', 'assassin'];
+const VALID_HEROES: HeroClassId[] = ['knight', 'swordsman', 'archer', 'mage', 'assassin', 'berserker', 'necromancer'];
 const VALID_HERO_SET = new Set<string>(VALID_HEROES);
 
 function sanitizeHeroSkills(hero: HeroClassId, raw: any): PermanentSkills {
@@ -130,6 +158,7 @@ export async function GET() {
     let currentGold = Math.max(0, Number(row.gold) || 0);
     let refundedGold = 0;
     let skillsByHero: SkillsByHero;
+    let unlockedHeroes = sanitizeUnlockedHeroes(parsedRaw?.unlockedHeroes);
 
     // One-time v1 -> v2 migration: refund 100% of old shared skills into Gold and switch to per-hero skills!
     if (parsedRaw && parsedRaw.version === 2 && parsedRaw.byHero) {
@@ -141,6 +170,7 @@ export async function GET() {
       const migratedJson = JSON.stringify({
         version: 2,
         refundedV2: true,
+        unlockedHeroes,
         byHero: skillsByHero
       });
       await prisma.$executeRaw`
@@ -152,11 +182,17 @@ export async function GET() {
       `;
     }
 
+    const activeHero: HeroClassId =
+      VALID_HERO_SET.has(row.heroClass) && unlockedHeroes.includes(row.heroClass as HeroClassId)
+        ? (row.heroClass as HeroClassId)
+        : 'knight';
+
     return NextResponse.json({
       isLoggedIn: true,
       data: {
         bestFloor: Math.max(0, Number(row.bestFloor) || 0),
-        heroClass: VALID_HERO_SET.has(row.heroClass) ? row.heroClass : 'knight',
+        heroClass: activeHero,
+        unlockedHeroes,
         gold: currentGold,
         refundedGold,
         skillsByHero
@@ -180,14 +216,18 @@ export async function POST(request: Request) {
     const body = await request.json();
     const gold = Math.max(0, Math.min(2_000_000_000, Math.floor(Number(body?.gold) || 0)));
     const bestFloor = Math.max(1, Math.min(9999, Math.floor(Number(body?.bestFloor) || 1)));
-    const heroClass: HeroClassId = VALID_HERO_SET.has(body?.heroClass)
+    const requestedHero: HeroClassId = VALID_HERO_SET.has(body?.heroClass)
       ? (body.heroClass as HeroClassId)
       : 'knight';
+
+    const unlockedHeroes = sanitizeUnlockedHeroes(body?.unlockedHeroes);
+    const heroClass: HeroClassId = unlockedHeroes.includes(requestedHero) ? requestedHero : 'knight';
 
     const skillsByHero = sanitizeSkillsByHero(body?.skillsByHero);
     const skillsJson = JSON.stringify({
       version: 2,
       refundedV2: true,
+      unlockedHeroes,
       byHero: skillsByHero
     });
 

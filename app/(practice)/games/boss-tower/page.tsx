@@ -24,7 +24,7 @@ import { resolveThaiKeyWithCapsLock, subscribeCapsLock } from '@/lib/keyMaps';
 import { getEnglishCharFromEvent } from '@/lib/englishWords';
 import { calculateRankInfo, getRankMultiplierConfig } from '@/lib/rankUtils';
 import BossAvatar from './BossAvatar';
-import PixelKnight from './PixelKnight';
+import PixelKnight, { PixelNecroMinion } from './PixelKnight';
 import ArenaBackdrop, { getGroundStyleForTier, getBiomeName } from './ArenaBackdrop';
 import {
   PixelSkillShopModal,
@@ -41,9 +41,12 @@ import {
   getHeroClassConfig,
   getHeroPassiveStats,
   getHeroSkillMeta,
+  getHeroUnlockCost,
   getSkillUpgradeCost,
   calculateOldFlatSkillsRefund,
   createDefaultSkillsByHero,
+  sanitizeUnlockedHeroes,
+  DEFAULT_UNLOCKED_HEROES,
   DEFAULT_SKILLS,
   pickBattleWord,
   playRpgSfx,
@@ -75,6 +78,18 @@ interface FloatingDmg {
   xOffset: number;
 }
 
+interface NecroMinionSlot {
+  id: number;
+  variant: 0 | 1 | 2;
+  hp: number;
+  maxHp: number;
+  intervalMs: number;
+  nextAttackAt: number;
+  isDashing: boolean;
+  isHurt: boolean;
+  cdPct: number;
+}
+
 interface SavedMetaData {
   gold: number;
   bestFloor: number;
@@ -82,6 +97,7 @@ interface SavedMetaData {
   skillsByHero?: SkillsByHero;
   refundedV2?: boolean;
   heroClass?: HeroClassId;
+  unlockedHeroes?: HeroClassId[];
 }
 
 const STORAGE_META_KEY = 'pimwai_boss_tower_guest_v3';
@@ -271,6 +287,7 @@ export default function BossTowerGamePage() {
   const [skillsByHero, setSkillsByHero] = useState<SkillsByHero>(createDefaultSkillsByHero);
   const [refundNoticeGold, setRefundNoticeGold] = useState<number>(0);
   const [heroClass, setHeroClass] = useState<HeroClassId>('knight');
+  const [unlockedHeroes, setUnlockedHeroes] = useState<HeroClassId[]>(DEFAULT_UNLOCKED_HEROES);
   const skills = skillsByHero[heroClass] ?? DEFAULT_SKILLS;
   const [isShopOpen, setIsShopOpen] = useState<boolean>(false);
   const [isHeroModalOpen, setIsHeroModalOpen] = useState<boolean>(false);
@@ -350,11 +367,15 @@ export default function BossTowerGamePage() {
   const [bossDeathBurst, setBossDeathBurst] = useState<{ id: number } | null>(null);
   const [skillVfx, setSkillVfx] = useState<{
     id: number;
-    type: 'counter' | 'cleave' | 'execute' | 'meteor';
+    type: 'counter' | 'cleave' | 'execute' | 'meteor' | 'smite' | 'shadow' | 'slam';
   } | null>(null);
   const [twinArrowVfx, setTwinArrowVfx] = useState<{ id: number } | null>(null);
   const [samuraiWaveVfx, setSamuraiWaveVfx] = useState<{ id: number } | null>(null);
+  const [isKnightSmiting, setIsKnightSmiting] = useState<boolean>(false);
+  const [isPassiveGaugeFull, setIsPassiveGaugeFull] = useState<boolean>(false);
   const [isBossBurning, setIsBossBurning] = useState<boolean>(false);
+  const [isBossBleeding, setIsBossBleeding] = useState<boolean>(false);
+  const [necroMinionSlots, setNecroMinionSlots] = useState<NecroMinionSlot[]>([]);
   const [floorClearBanner, setFloorClearBanner] = useState<{
     floor: number;
     gold: number;
@@ -373,6 +394,8 @@ export default function BossTowerGamePage() {
   const wordElementsRef = useRef<(HTMLSpanElement | null)[]>([]);
   const typedPartRef = useRef<HTMLSpanElement>(null);
   const exitingRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const knightDashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runVersionRef = useRef<number>(0);
 
   const currentBoss = getBossForFloor(floor, difficulty);
   const endlessMod = getEndlessModifierForFloor(floor);
@@ -446,6 +469,10 @@ export default function BossTowerGamePage() {
   const mageBurnTicksRef = useRef<number>(0);
   const mageBurnDmgRef = useRef<number>(0);
   const lastBurnTickRef = useRef<number>(0);
+  const samuraiBleedTicksRef = useRef<number>(0);
+  const samuraiBleedDmgRef = useRef<number>(0);
+  const lastBleedTickRef = useRef<number>(0);
+  const necroMinionSlotsRef = useRef<NecroMinionSlot[]>([]);
 
   useEffect(() => {
     bossHpRef.current = bossHp;
@@ -458,8 +485,9 @@ export default function BossTowerGamePage() {
     let localBest = 0;
     let localSkillsByHero: SkillsByHero = createDefaultSkillsByHero();
     let localHero: HeroClassId = 'knight';
+    let localUnlocked: HeroClassId[] = DEFAULT_UNLOCKED_HEROES;
     let localRefund = 0;
-    const validHeroes: HeroClassId[] = ['knight', 'swordsman', 'archer', 'mage', 'assassin'];
+    const validHeroes: HeroClassId[] = ['knight', 'swordsman', 'archer', 'mage', 'assassin', 'berserker', 'necromancer'];
 
     const sanitizeByHero = (raw: any): SkillsByHero => {
       const base = createDefaultSkillsByHero();
@@ -487,7 +515,9 @@ export default function BossTowerGamePage() {
       const raw = localStorage.getItem(STORAGE_META_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<SavedMetaData>;
-        localHero = parsed.heroClass && validHeroes.includes(parsed.heroClass) ? parsed.heroClass : 'knight';
+        localUnlocked = sanitizeUnlockedHeroes(parsed.unlockedHeroes);
+        const rawLocalHero = parsed.heroClass && validHeroes.includes(parsed.heroClass) ? parsed.heroClass : 'knight';
+        localHero = localUnlocked.includes(rawLocalHero) ? rawLocalHero : 'knight';
         localGold = Math.max(0, Number(parsed.gold) || 0);
         localBest = Math.max(0, Number(parsed.bestFloor) || 0);
 
@@ -505,6 +535,7 @@ export default function BossTowerGamePage() {
         setGold(localGold);
         setBestFloor(localBest);
         setSkillsByHero(localSkillsByHero);
+        setUnlockedHeroes(localUnlocked);
         setHeroClass(localHero);
         if (localRefund > 0) setRefundNoticeGold(localRefund);
         setPlayerHp(Math.max(2, 5 + activeHeroSkills.maxHp + loadedHeroCfg.hpBonus));
@@ -528,10 +559,12 @@ export default function BossTowerGamePage() {
         if (resData.isLoggedIn && resData.data) {
           const srv = resData.data;
           const srvByHero = sanitizeByHero(srv.skillsByHero);
+          const srvUnlocked = sanitizeUnlockedHeroes(srv.unlockedHeroes);
           const srvGold = Math.max(0, Number(srv.gold) || 0);
           const srvRefund = Math.max(0, Number(srv.refundedGold) || 0);
           const srvBest = Math.max(0, Number(srv.bestFloor) || 0);
-          const srvHero: HeroClassId = validHeroes.includes(srv.heroClass) ? srv.heroClass : 'knight';
+          const rawSrvHero: HeroClassId = validHeroes.includes(srv.heroClass) ? srv.heroClass : 'knight';
+          const srvHero: HeroClassId = srvUnlocked.includes(rawSrvHero) ? rawSrvHero : 'knight';
 
           if (srvRefund > 0) {
             setRefundNoticeGold(srvRefund);
@@ -542,6 +575,7 @@ export default function BossTowerGamePage() {
           setGold(srvGold);
           setBestFloor(srvBest);
           setSkillsByHero(srvByHero);
+          setUnlockedHeroes(srvUnlocked);
           setHeroClass(srvHero);
           setPlayerHp(Math.max(2, 5 + activeSkills.maxHp + heroCfg.hpBonus));
           setShields(activeSkills.startShield + heroCfg.shieldBonus);
@@ -558,6 +592,7 @@ export default function BossTowerGamePage() {
               gold: localGold,
               bestFloor: Math.max(1, localBest),
               heroClass: localHero,
+              unlockedHeroes: localUnlocked,
               skillsByHero: localSkillsByHero
             })
           }).catch(() => {});
@@ -605,6 +640,7 @@ export default function BossTowerGamePage() {
             gold,
             bestFloor: Math.max(1, bestFloor),
             heroClass,
+            unlockedHeroes,
             skillsByHero
           })
         }).catch(() => {});
@@ -618,13 +654,14 @@ export default function BossTowerGamePage() {
         bestFloor,
         skillsByHero,
         refundedV2: true,
-        heroClass
+        heroClass,
+        unlockedHeroes
       };
       localStorage.setItem(STORAGE_META_KEY, JSON.stringify(payload));
     } catch {
       // ignore
     }
-  }, [gold, bestFloor, skillsByHero, heroClass, isMetaLoaded]);
+  }, [gold, bestFloor, skillsByHero, heroClass, unlockedHeroes, isMetaLoaded]);
 
   const spawnFloatingText = useCallback(
     (
@@ -673,6 +710,7 @@ export default function BossTowerGamePage() {
     const desiredStart = overrideStartFloor ?? selectedStartFloor;
     const startFl = Math.max(1, Math.min(MAX_WARP_FLOOR, Math.floor(desiredStart || 1)));
     const bossStart = getBossForFloor(startFl, nextDiff);
+    runVersionRef.current += 1;
     setFloor(startFl);
     setBossHp(bossStart.maxHp);
     setBossMaxHp(bossStart.maxHp);
@@ -718,9 +756,17 @@ export default function BossTowerGamePage() {
     mageBurnDmgRef.current = 0;
     lastBurnTickRef.current = 0;
     setIsBossBurning(false);
+    samuraiBleedTicksRef.current = 0;
+    samuraiBleedDmgRef.current = 0;
+    lastBleedTickRef.current = 0;
+    setIsBossBleeding(false);
     setSkillVfx(null);
     setTwinArrowVfx(null);
     setSamuraiWaveVfx(null);
+    setIsKnightSmiting(false);
+    setIsPassiveGaugeFull(false);
+    necroMinionSlotsRef.current = [];
+    setNecroMinionSlots([]);
     setEndlessBlessings([]);
     setPendingBlessingChestGold(0);
     setPendingBlessingOptions(null);
@@ -778,7 +824,7 @@ export default function BossTowerGamePage() {
 
   const logBossTowerEvent = useCallback(
     (payload: {
-      action: 'run_end' | 'upgrade_skill' | 'change_hero';
+      action: 'run_end' | 'upgrade_skill' | 'change_hero' | 'unlock_hero';
       floor?: number;
       heroClass?: HeroClassId;
       wpm?: number;
@@ -840,6 +886,32 @@ export default function BossTowerGamePage() {
     });
   };
 
+  // Unlock special hero classes (Berserker 25M, Necromancer 50M)
+  const unlockHero = (id: HeroClassId) => {
+    if (unlockedHeroes.includes(id)) return;
+    const cost = getHeroUnlockCost(id);
+    if (cost <= 0 || gold < cost) return;
+
+    const nextUnlocked = sanitizeUnlockedHeroes([...unlockedHeroes, id]);
+    const nextCfg = getHeroClassConfig(id);
+    const nextHeroSkills = skillsByHero[id] ?? DEFAULT_SKILLS;
+    setGold((g) => g - cost);
+    setUnlockedHeroes(nextUnlocked);
+    setHeroClass(id);
+    if (phase === 'ready') {
+      setPlayerHp(Math.max(2, 5 + nextHeroSkills.maxHp + nextCfg.hpBonus));
+      setShields(nextHeroSkills.startShield + nextCfg.shieldBonus);
+    }
+    if (sfxEnabled) playRpgSfx('victory');
+
+    logBossTowerEvent({
+      action: 'unlock_hero',
+      heroClass: id,
+      goldAmount: -cost,
+      detail: `ปลดล็อกอาชีพ ${nextCfg.name} (-${cost.toLocaleString()}G)`
+    });
+  };
+
   const fetchLeaderboard = useCallback(async () => {
     setIsLeaderboardLoading(true);
     try {
@@ -896,11 +968,11 @@ export default function BossTowerGamePage() {
   const openLeaderboard = useCallback(async () => {
     setIsLeaderboardOpen(true);
     setIsLeaderboardLoading(true);
-    if (bestFloor > 0) {
-      await submitLeaderboardScore(bestFloor, liveWpm);
+    if (phase === 'playing' && wordsCleared > 0) {
+      await submitLeaderboardScore(floor, liveWpm);
     }
     await fetchLeaderboard();
-  }, [bestFloor, liveWpm, submitLeaderboardScore, fetchLeaderboard]);
+  }, [phase, wordsCleared, floor, liveWpm, submitLeaderboardScore, fetchLeaderboard]);
 
   const triggerGameOver = useCallback((reachedFloor: number) => {
     setPhase('gameover');
@@ -991,30 +1063,68 @@ export default function BossTowerGamePage() {
     playerHpRef.current = playerHp;
   }, [playerHp]);
 
-  // Shared Boss Defeat + Floor Advance handler (supports normal hits, Knight Counter, and Mage Burn!)
+  // Shared Boss Defeat + Floor Advance handler (supports normal hits, Knight Counter, Mage Burn, and Samurai Overkill Pierce!)
   const defeatCurrentBoss = useCallback(
-    (goldDelayMs: number = 220) => {
-      const endlessGoldBonus = endlessDepth.goldMul * (endlessMod?.goldMul ?? 1);
+    (goldDelayMs: number = 220, overflowDmg: number = 0) => {
       const diffGoldMul = difficulty === 'hard' ? 1.35 : 1.0;
       const assassinLootMul = heroClass === 'assassin' ? 1 + passiveStats.assassinKillGoldBonus : 1;
-      const rewardGold = Math.round(
-        (35 + floor * 12) * goldMul * diffGoldMul * assassinLootMul * (currentBoss.isStageBoss ? 1.5 : 1) * endlessGoldBonus
-      );
-      setGold((g) => g + rewardGold);
+
+      const calcFloorGold = (fl: number, isBoss: boolean) => {
+        const dBonus = getEndlessDepthBonusMul(fl);
+        const mod = getEndlessModifierForFloor(fl);
+        const endlessBonus = dBonus.goldMul * (mod?.goldMul ?? 1);
+        return Math.round((35 + fl * 12) * goldMul * diffGoldMul * assassinLootMul * (isBoss ? 1.5 : 1) * endlessBonus);
+      };
+
+      let totalRewardGold = calcFloorGold(floor, currentBoss.isStageBoss);
+      let clearedCount = 1;
+      let finalClearedFloor = floor;
+      let nextFloor = floor + 1;
+      let nextBoss = getBossForFloor(nextFloor, difficulty);
+      let remainingOverflow = Math.max(0, Math.floor(overflowDmg));
+      const initialOverflow = remainingOverflow;
+
+      // ⚔️ Samurai Double Slash Overkill Pierce: carry leftover damage straight into the next floor(s)!
+      // Stops before Endless blessing milestones so no blessing is ever skipped (capped at 5 chained floors per wave).
+      let chainSteps = 0;
+      while (remainingOverflow > 0 && chainSteps < 5) {
+        const hitMilestone =
+          nextFloor === 121 ||
+          (finalClearedFloor === 121 && endlessBlessings.length === 0) ||
+          (finalClearedFloor >= 130 && finalClearedFloor % 10 === 0);
+        if (hitMilestone) break;
+
+        if (remainingOverflow >= nextBoss.maxHp) {
+          remainingOverflow -= nextBoss.maxHp;
+          totalRewardGold += calcFloorGold(nextFloor, nextBoss.isStageBoss);
+          clearedCount += 1;
+          finalClearedFloor = nextFloor;
+          nextFloor += 1;
+          nextBoss = getBossForFloor(nextFloor, difficulty);
+          chainSteps += 1;
+        } else {
+          break;
+        }
+      }
+
+      const nextBossStartHp = Math.max(1, nextBoss.maxHp - remainingOverflow);
+      const piercedIntoNext = initialOverflow > 0;
+
+      setGold((g) => g + totalRewardGold);
       setGoldPopKey((k) => k + 1);
-      setRunGoldEarned((rg) => rg + rewardGold);
-      setBossesDefeated((prev) => prev + 1);
+      setRunGoldEarned((rg) => rg + totalRewardGold);
+      setBossesDefeated((prev) => prev + clearedCount);
       setBestFloor((prev) => {
-        const nextBest = Math.max(prev, floor);
-        if (floor > prev && (floor % 5 === 0 || floor >= 120)) {
-          submitLeaderboardScore(floor, liveWpm);
+        const nextBest = Math.max(prev, finalClearedFloor);
+        if (finalClearedFloor > prev && (finalClearedFloor % 5 === 0 || finalClearedFloor >= 120 || clearedCount > 1)) {
+          submitLeaderboardScore(finalClearedFloor, liveWpm);
         }
         return nextBest;
       });
       if (sfxEnabled) playRpgSfx('victory');
 
       // 🛡️ Knight Signature Passive: Auto-Shield Regen (+1 Shield every 3 floors, or every 2 floors at Lv.4+!)
-      if (heroClass === 'knight' && floor % passiveStats.knightShieldEveryFloors === 0) {
+      if (heroClass === 'knight' && finalClearedFloor % passiveStats.knightShieldEveryFloors === 0) {
         const maxShieldCap = Math.max(1, skills.startShield + heroConfig.shieldBonus);
         if (shieldsRef.current < maxShieldCap) {
           const nextSh = Math.min(maxShieldCap, shieldsRef.current + 1);
@@ -1023,6 +1133,36 @@ export default function BossTowerGamePage() {
           setTimeout(() => {
             spawnFloatingText('SHIELD +1', false, false, { target: 'knight', isBlock: true });
           }, 180);
+        }
+      }
+
+      // ✨ Necromancer Signature Passive: Raise defeated monster into a Shadow Knight Minion (up to 3; must die before re-summoning, no heal!)
+      if (heroClass === 'necromancer') {
+        const aliveSlots = necroMinionSlotsRef.current.filter((s) => s.hp > 0);
+        if (aliveSlots.length < passiveStats.necroMaxMinions) {
+          const usedVariants = new Set(aliveSlots.map((s) => s.variant));
+          const nextVariant = ([0, 1, 2].find((v) => !usedVariants.has(v as 0 | 1 | 2)) ?? 0) as 0 | 1 | 2;
+          const maxHp = passiveStats.necroMinionMaxHp;
+          const newSlot: NecroMinionSlot = {
+            id: Date.now() + Math.random(),
+            variant: nextVariant,
+            hp: maxHp,
+            maxHp,
+            intervalMs: nextVariant === 0 ? 1350 : nextVariant === 1 ? 1850 : 2350,
+            nextAttackAt: Date.now() + 420,
+            isDashing: false,
+            isHurt: false,
+            cdPct: 0
+          };
+          const updated = [...aliveSlots, newSlot];
+          necroMinionSlotsRef.current = updated;
+          setNecroMinionSlots(updated);
+          setTimeout(() => {
+            spawnFloatingText(`ปลุกอัศวินเงา! (${updated.length}/3)`, false, false, {
+              target: 'knight',
+              colorClass: 'text-emerald-300'
+            });
+          }, 140);
         }
       }
 
@@ -1035,35 +1175,85 @@ export default function BossTowerGamePage() {
       }, 740);
 
       setTimeout(() => {
-        spawnFloatingText(`+${rewardGold.toLocaleString()}G`, false, true);
+        spawnFloatingText(`+${totalRewardGold.toLocaleString()}G`, false, true);
       }, goldDelayMs);
 
+      if (piercedIntoNext) {
+        const extraKills = clearedCount - 1;
+        // Staggered explosion + flying gold coins + slash burst for EACH monster killed by the overkill wave!
+        for (let k = 1; k <= extraKills; k++) {
+          const stepDelay = k * 240;
+          const killedFloorNum = floor + k;
+          setTimeout(() => {
+            const chainDeathId = Date.now() + Math.random();
+            setBossDeathBurst({ id: chainDeathId });
+            setHitBurst({ id: chainDeathId + 1, isCrit: true });
+            setIsArenaShaking(true);
+            spawnFloatingText(`ทะลุชั้น ${killedFloorNum}!`, true);
+            if (sfxEnabled) playRpgSfx('victory');
+            setTimeout(() => setIsArenaShaking(false), 200);
+            setTimeout(() => {
+              setHitBurst((cur) => (cur?.id === chainDeathId + 1 ? null : cur));
+            }, 300);
+            setTimeout(() => {
+              setBossDeathBurst((cur) => (cur?.id === chainDeathId ? null : cur));
+            }, 680);
+          }, stepDelay);
+        }
+
+        // Final leftover impact on the surviving monster of the next floor
+        if (remainingOverflow > 0) {
+          const finalImpactDelay = (extraKills + 1) * 240;
+          setTimeout(() => {
+            spawnFloatingText(`ทะลุชั้น! -${remainingOverflow.toLocaleString()}`, true);
+            const pierceBurstId = Date.now() + Math.random();
+            setHitBurst({ id: pierceBurstId, isCrit: true });
+            setBossHitAnim(true);
+            if (sfxEnabled) playRpgSfx('hit');
+            setTimeout(() => setBossHitAnim(false), 180);
+            setTimeout(() => setHitBurst((cur) => (cur?.id === pierceBurstId ? null : cur)), 320);
+          }, finalImpactDelay);
+        }
+      }
+
       setFloorClearBanner({
-        floor,
-        gold: rewardGold,
-        isNewStage: floor % 10 === 0
+        floor: finalClearedFloor,
+        gold: totalRewardGold,
+        isNewStage: finalClearedFloor % 10 === 0
       });
       setTimeout(() => setFloorClearBanner(null), 1500);
 
-      const nextFloor = floor + 1;
-      const nextBoss = getBossForFloor(nextFloor, difficulty);
       setFloor(nextFloor);
       setBossSpawnKey((k) => k + 1);
       setBossMaxHp(nextBoss.maxHp);
-      setBossHp(nextBoss.maxHp);
+      setBossHp(nextBossStartHp);
       bossMaxHpRef.current = nextBoss.maxHp;
-      bossHpRef.current = nextBoss.maxHp;
+      bossHpRef.current = nextBossStartHp;
       bossAttackMsRef.current = 0;
       setBossAttackPct(0);
       bossStunPauseUntilRef.current = Date.now() + 700;
       mageBurnTicksRef.current = 0;
       mageBurnDmgRef.current = 0;
       setIsBossBurning(false);
+      if (piercedIntoNext && remainingOverflow > 0 && heroClass === 'swordsman') {
+        samuraiBleedTicksRef.current = 4;
+        samuraiBleedDmgRef.current = Math.max(12, Math.round(nextBoss.maxHp * passiveStats.samuraiBleedHpPct));
+        lastBleedTickRef.current = Date.now() - 350;
+        setIsBossBleeding(true);
+      } else {
+        samuraiBleedTicksRef.current = 0;
+        samuraiBleedDmgRef.current = 0;
+        setIsBossBleeding(false);
+      }
 
       // ✨ Endless Mode Milestone: Entering Floor 121, clearing Floor 121 after warp (first blessing),
       // OR clearing every 10 Endless floors (130, 140, 150...) awards a Bonus Chest + 1 Shield + 3-Choice Endless Blessing!
-      if (nextFloor === 121 || (floor === 121 && endlessBlessings.length === 0) || (floor >= 130 && floor % 10 === 0)) {
-        const chestGold = Math.round((400 + floor * 25) * goldMul * diffGoldMul);
+      if (
+        nextFloor === 121 ||
+        (finalClearedFloor === 121 && endlessBlessings.length === 0) ||
+        (finalClearedFloor >= 130 && finalClearedFloor % 10 === 0)
+      ) {
+        const chestGold = Math.round((400 + finalClearedFloor * 25) * goldMul * diffGoldMul);
         setGold((g) => g + chestGold);
         setRunGoldEarned((rg) => rg + chestGold);
         const nextSh = shieldsRef.current + 1;
@@ -1074,8 +1264,6 @@ export default function BossTowerGamePage() {
       }
     },
     [
-      endlessDepth.goldMul,
-      endlessMod?.goldMul,
       endlessBlessings.length,
       currentBoss.isStageBoss,
       floor,
@@ -1086,6 +1274,10 @@ export default function BossTowerGamePage() {
       heroClass,
       skills.startShield,
       heroConfig.shieldBonus,
+      passiveStats.assassinKillGoldBonus,
+      passiveStats.knightShieldEveryFloors,
+      passiveStats.necroMaxMinions,
+      passiveStats.necroMinionMaxHp,
       spawnFloatingText,
       difficulty
     ]
@@ -1116,9 +1308,77 @@ export default function BossTowerGamePage() {
         setLiveWpm(Math.round((correctCharsRef.current / charsPerWord) / elapsedMin));
       }
 
-      if (now < bossStunPauseUntilRef.current) return;
+      // ✨ Necromancer Passive: Standing Shadow Knights, EACH with its own Cooldown, HP, & Dash Attack!
+      if (heroClass === 'necromancer' && necroMinionSlotsRef.current.length > 0 && bossHpRef.current > 0) {
+        let mutated = false;
+        const nextSlots = necroMinionSlotsRef.current.map((slot) => {
+          if (slot.hp <= 0) return slot;
 
-      // 🔮 Mage Signature Passive: Arcane Burn DoT (ticks every 1s for 4s)
+          if (now >= slot.nextAttackAt) {
+            mutated = true;
+            const slotId = slot.id;
+            const dmgScale = slot.variant === 0 ? 1.0 : slot.variant === 1 ? 1.15 : 1.3;
+            const bossHpRatio = currentBoss.isStageBoss
+              ? passiveStats.necroMinionHpPct * 0.5
+              : passiveStats.necroMinionHpPct;
+            const minionDmg = Math.max(
+              14,
+              Math.round(
+                (bossMaxHpRef.current * bossHpRatio +
+                  24 * atkMul * passiveStats.necroMinionBaseMul) *
+                  dmgScale
+              )
+            );
+
+            setTimeout(() => {
+              if (bossHpRef.current <= 0) return;
+              setBossHitAnim(true);
+              const burstId = Date.now() + Math.random() + slot.variant * 0.01;
+              setHitBurst({ id: burstId, isCrit: slot.variant === 2 });
+              if (sfxEnabled) playRpgSfx('hit');
+              setTotalDamage((prev) => prev + minionDmg);
+              const labelColor =
+                slot.variant === 0 ? 'text-emerald-300' : slot.variant === 1 ? 'text-fuchsia-300' : 'text-amber-300';
+              spawnFloatingText(`อัศวิน#${slot.variant + 1} -${minionDmg}`, false, false, { colorClass: labelColor });
+              setTimeout(() => setBossHitAnim(false), 140);
+              setTimeout(() => setHitBurst((cur) => (cur?.id === burstId ? null : cur)), 280);
+
+              const nextMinionHp = Math.max(0, bossHpRef.current - minionDmg);
+              bossHpRef.current = nextMinionHp;
+              if (nextMinionHp <= 0) {
+                defeatCurrentBoss(200);
+              } else {
+                setBossHp(nextMinionHp);
+              }
+            }, 95);
+
+            setTimeout(() => {
+              necroMinionSlotsRef.current = necroMinionSlotsRef.current.map((s) =>
+                s.id === slotId ? { ...s, isDashing: false } : s
+              );
+              setNecroMinionSlots([...necroMinionSlotsRef.current]);
+            }, 300);
+
+            return {
+              ...slot,
+              nextAttackAt: now + slot.intervalMs,
+              isDashing: true,
+              cdPct: 0
+            };
+          } else {
+            const remaining = Math.max(0, slot.nextAttackAt - now);
+            const nextCdPct = Math.min(100, Math.max(0, ((slot.intervalMs - remaining) / slot.intervalMs) * 100));
+            return { ...slot, cdPct: nextCdPct };
+          }
+        });
+
+        necroMinionSlotsRef.current = nextSlots;
+        if (mutated || nextSlots.some((s) => s.hp > 0)) {
+          setNecroMinionSlots(nextSlots);
+        }
+      }
+
+      // 🔮 Mage Signature Passive: Arcane Burn DoT (ticks every 1s even while stunned!)
       if (
         heroClass === 'mage' &&
         mageBurnTicksRef.current > 0 &&
@@ -1146,6 +1406,36 @@ export default function BossTowerGamePage() {
         }
       }
 
+      // 🩸 Samurai Signature Passive: Crimson Bleed DoT (ticks every 1s even while stunned!)
+      if (
+        heroClass === 'swordsman' &&
+        samuraiBleedTicksRef.current > 0 &&
+        bossHpRef.current > 0 &&
+        now - lastBleedTickRef.current >= 1000
+      ) {
+        lastBleedTickRef.current = now;
+        samuraiBleedTicksRef.current -= 1;
+        if (samuraiBleedTicksRef.current <= 0) {
+          setIsBossBleeding(false);
+        }
+        const bleedDmg = Math.max(10, samuraiBleedDmgRef.current);
+        setTotalDamage((prev) => prev + bleedDmg);
+        setBossHitAnim(true);
+        spawnFloatingText(`BLEED -${bleedDmg}`, false, false, { colorClass: 'text-rose-400' });
+        setTimeout(() => setBossHitAnim(false), 140);
+
+        const nextBleedHp = Math.max(0, bossHpRef.current - bleedDmg);
+        bossHpRef.current = nextBleedHp;
+        if (nextBleedHp <= 0) {
+          defeatCurrentBoss(200);
+          return;
+        } else {
+          setBossHp(nextBleedHp);
+        }
+      }
+
+      if (now < bossStunPauseUntilRef.current) return;
+
       bossAttackMsRef.current += dt;
       const pct = Math.min(100, (bossAttackMsRef.current / effectiveBossIntervalMs) * 100);
       setBossAttackPct(pct);
@@ -1156,7 +1446,40 @@ export default function BossTowerGamePage() {
         setBossAttackAnim(true);
         setTimeout(() => setBossAttackAnim(false), 320);
 
-        if (shieldsRef.current > 0) {
+        const aliveMinions =
+          heroClass === 'necromancer' ? necroMinionSlotsRef.current.filter((s) => s.hp > 0) : [];
+
+        if (aliveMinions.length > 0) {
+          // Front-most Shadow Knight intercepts the Boss strike & takes damage instead of Necromancer!
+          const tankTarget = aliveMinions[aliveMinions.length - 1];
+          const nextMinionHp = Math.max(0, tankTarget.hp - 1);
+          const hitId = tankTarget.id;
+
+          necroMinionSlotsRef.current = necroMinionSlotsRef.current.map((s) =>
+            s.id === hitId ? { ...s, hp: nextMinionHp, isHurt: true } : s
+          );
+          setNecroMinionSlots([...necroMinionSlotsRef.current]);
+          if (sfxEnabled) playRpgSfx('shield_block');
+          setIsArenaShaking(true);
+          setTimeout(() => setIsArenaShaking(false), 200);
+          spawnFloatingText(
+            nextMinionHp > 0 ? 'อัศวินรับแทน! (-1♥)' : 'อัศวินสลาย!',
+            false,
+            false,
+            { target: 'knight', colorClass: nextMinionHp > 0 ? 'text-emerald-300' : 'text-rose-300' }
+          );
+
+          setTimeout(() => {
+            if (nextMinionHp <= 0) {
+              necroMinionSlotsRef.current = necroMinionSlotsRef.current.filter((s) => s.id !== hitId);
+            } else {
+              necroMinionSlotsRef.current = necroMinionSlotsRef.current.map((s) =>
+                s.id === hitId ? { ...s, isHurt: false } : s
+              );
+            }
+            setNecroMinionSlots([...necroMinionSlotsRef.current]);
+          }, 260);
+        } else if (shieldsRef.current > 0) {
           const nextShields = shieldsRef.current - 1;
           shieldsRef.current = nextShields;
           setShields(nextShields);
@@ -1290,18 +1613,66 @@ export default function BossTowerGamePage() {
       let finalDmg = Math.max(12, Math.round(baseDmg * atkMul * comboMul * (isCrit ? critDmgMul : 1)));
 
       // === CLASS SIGNATURE SKILLS ===
+      let isKnightSmite = false;
       let isSwordsmanCleave = false;
       let isSwordsmanExecute = false;
       let isArcherTwinShot = false;
       let archerTwinBonusDmg = 0;
       let isMageMeteor = false;
+      let isAssassinShadow = false;
+      let assassinStolenGold = 0;
+      let isBerserkerSlam = false;
+      let berserkerHealed = false;
 
-      // ⚔️ Samurai: Double Slash (every 4th combo) + Execute (if hit leaves Boss <= executePct -> instant kill!)
+      // 🪓 Berserker: Blood Rage (+dmg per missing heart) + Rage Slam every 4th combo (+%HP + Lifesteal!)
+      if (heroClass === 'berserker') {
+        const missingHearts = Math.max(0, playerMaxHp - playerHpRef.current);
+        if (missingHearts > 0) {
+          finalDmg = Math.round(finalDmg * (1 + missingHearts * passiveStats.berserkerRagePerMissingHp));
+        }
+        if (nextCombo % 4 === 0) {
+          isBerserkerSlam = true;
+          const slamHpBonus = Math.round(bossMaxHp * passiveStats.berserkerSlamHpPct);
+          finalDmg = Math.round(finalDmg * passiveStats.berserkerSlamMul) + slamHpBonus;
+          if (playerHpRef.current < playerMaxHp && Math.random() < passiveStats.berserkerHealChance) {
+            const healedHp = Math.min(playerMaxHp, playerHpRef.current + 1);
+            playerHpRef.current = healedHp;
+            setPlayerHp(healedHp);
+            berserkerHealed = true;
+          }
+        }
+      }
+
+      // (Necromancer now raises Shadow Knight Minions upon defeating monsters in defeatCurrentBoss!)
+
+      // 🛡️ Knight: Holy Smite (every 5th combo: Pillar of Light x2.1..2.85 + 6%..11% Boss Max HP + 30% gauge pushback + Shield Regen!)
+      if (heroClass === 'knight' && nextCombo % 5 === 0) {
+        isKnightSmite = true;
+        const smiteHpBonus = Math.round(bossMaxHp * passiveStats.knightSmiteHpPct);
+        finalDmg = Math.round(finalDmg * passiveStats.knightSmiteMul) + smiteHpBonus;
+      }
+
+      // ⚔️ Samurai: Double Slash (every 4th combo) + Crimson Bleed DoT + Execute
       if (heroClass === 'swordsman') {
         if (nextCombo % 4 === 0) {
           isSwordsmanCleave = true;
-          finalDmg = Math.round(finalDmg * passiveStats.samuraiDoubleMul);
+          const hpSlashBonus = Math.round(bossMaxHp * passiveStats.samuraiMaxHpPct);
+          finalDmg = Math.round(finalDmg * passiveStats.samuraiDoubleMul) + hpSlashBonus;
         }
+        // Inflict Crimson Bleed (heavier & longer on Double Slash! Never reset the 1s tick timer if already bleeding!)
+        const wasBleeding = samuraiBleedTicksRef.current > 0;
+        samuraiBleedTicksRef.current = isSwordsmanCleave ? 4 : 3;
+        const bleedHpTick = Math.round(bossMaxHp * passiveStats.samuraiBleedHpPct);
+        const bleedHitTick = Math.round(finalDmg * 0.16);
+        samuraiBleedDmgRef.current = Math.max(
+          12,
+          isSwordsmanCleave ? bleedHpTick + bleedHitTick : Math.max(bleedHitTick, Math.round(bleedHpTick * 0.65))
+        );
+        if (!wasBleeding) {
+          lastBleedTickRef.current = Date.now() - 450;
+        }
+        setIsBossBleeding(true);
+
         const remainingAfterHit = bossHp - finalDmg;
         if (
           bossHp > 0 &&
@@ -1311,6 +1682,18 @@ export default function BossTowerGamePage() {
           isSwordsmanExecute = true;
           finalDmg = bossHp;
         }
+      }
+
+      // 🗡️ Assassin: Shadow Assassinate (every 4th combo: Guaranteed Crit x1.9..2.65 + 7%..12% Boss Max HP + Instant Stolen Gold!)
+      if (heroClass === 'assassin' && nextCombo % 4 === 0) {
+        isAssassinShadow = true;
+        const ensuredCritBase = isCrit ? finalDmg : Math.round(finalDmg * critDmgMul);
+        const shadowHpBonus = Math.round(bossMaxHp * passiveStats.assassinShadowHpPct);
+        finalDmg = Math.round(ensuredCritBase * passiveStats.assassinShadowMul) + shadowHpBonus;
+        assassinStolenGold = Math.round((25 + floor * 4) * goldMul * (1 + passiveStats.assassinKillGoldBonus));
+        setGold((g) => g + assassinStolenGold);
+        setGoldPopKey((k) => k + 1);
+        setRunGoldEarned((rg) => rg + assassinStolenGold);
       }
 
       // 🏹 Archer: Piercing Arrow (combo >= 15 adds scaled % remaining Boss HP) + Twin Shot
@@ -1331,9 +1714,12 @@ export default function BossTowerGamePage() {
           isMageMeteor = true;
           finalDmg = Math.round(finalDmg * passiveStats.mageMeteorMul);
         }
+        const wasBurning = mageBurnTicksRef.current > 0;
         mageBurnTicksRef.current = 4;
         mageBurnDmgRef.current = Math.max(10, Math.round(finalDmg * passiveStats.mageBurnRatio));
-        lastBurnTickRef.current = Date.now();
+        if (!wasBurning) {
+          lastBurnTickRef.current = Date.now() - 400;
+        }
         setIsBossBurning(true);
       }
 
@@ -1341,16 +1727,45 @@ export default function BossTowerGamePage() {
       setMaxCombo((prev) => Math.max(prev, nextCombo));
 
       const totalHitDmg = finalDmg + archerTwinBonusDmg;
-      const isHeavySpecial = isCrit || isSwordsmanCleave || isSwordsmanExecute || isMageMeteor;
+      const isHeavySpecial =
+        isCrit ||
+        isKnightSmite ||
+        isSwordsmanCleave ||
+        isSwordsmanExecute ||
+        isMageMeteor ||
+        isAssassinShadow ||
+        isBerserkerSlam;
+
+      // Flash passive charge gauge FULL GOLD briefly while the special fires, then drain to 0!
+      if (
+        isKnightSmite ||
+        isSwordsmanCleave ||
+        isAssassinShadow ||
+        isBerserkerSlam ||
+        (heroClass === 'archer' && nextCombo % 5 === 0)
+      ) {
+        setIsPassiveGaugeFull(true);
+        setTimeout(() => setIsPassiveGaugeFull(false), 420);
+      }
 
       // Hero Dash / Projectile Animation + Signature Skill VFX
-      if (isSwordsmanCleave && !isSwordsmanExecute) {
+      if (isKnightSmite) {
+        setIsKnightSmiting(true);
+        setTimeout(() => setIsKnightSmiting(false), 900);
+      } else if (isSwordsmanCleave && !isSwordsmanExecute) {
         const waveId = Date.now() + Math.random();
         setSamuraiWaveVfx({ id: waveId });
         setTimeout(() => setSamuraiWaveVfx((cur) => (cur?.id === waveId ? null : cur)), 460);
       }
       setIsCritSlash(isHeavySpecial);
-      setIsKnightDashing(true);
+      if (!isKnightSmite && !isAssassinShadow) {
+        if (knightDashTimerRef.current) clearTimeout(knightDashTimerRef.current);
+        setIsKnightDashing(true);
+        knightDashTimerRef.current = setTimeout(
+          () => setIsKnightDashing(false),
+          heroClass === 'berserker' ? 460 : 290
+        );
+      }
       setTimeout(() => {
         setBossHitAnim(true);
         const burstId = Date.now() + Math.random();
@@ -1359,12 +1774,58 @@ export default function BossTowerGamePage() {
           setHitBurst((cur) => (cur?.id === burstId ? null : cur));
         }, 400);
 
-        if (isHeavySpecial) {
+        if (isHeavySpecial || heroClass === 'berserker') {
           setIsArenaShaking(true);
-          setTimeout(() => setIsArenaShaking(false), 280);
+          setTimeout(() => setIsArenaShaking(false), isHeavySpecial ? 280 : 150);
         }
 
-        if (isSwordsmanExecute) {
+        if (isKnightSmite) {
+          const smiteId = Date.now() + Math.random();
+          setSkillVfx({ id: smiteId, type: 'smite' });
+          setTimeout(() => setSkillVfx((cur) => (cur?.id === smiteId ? null : cur)), 950);
+          const smitePushMs = 0.3 * effectiveBossIntervalMs;
+          bossAttackMsRef.current = Math.max(0, bossAttackMsRef.current - smitePushMs);
+          setBossAttackPct((bossAttackMsRef.current / effectiveBossIntervalMs) * 100);
+          spawnFloatingText(`HOLY SMITE! -${finalDmg}`, true, false, { colorClass: 'text-sky-300' });
+          if (sfxEnabled) playRpgSfx('crit');
+          const maxShieldCap = Math.max(1, skills.startShield + heroConfig.shieldBonus);
+          if (shieldsRef.current < maxShieldCap) {
+            const nextSh = Math.min(maxShieldCap, shieldsRef.current + 1);
+            shieldsRef.current = nextSh;
+            setShields(nextSh);
+            setTimeout(() => {
+              spawnFloatingText('SHIELD +1', false, false, { target: 'knight', isBlock: true });
+            }, 150);
+          }
+        } else if (isBerserkerSlam) {
+          const slamId = Date.now() + Math.random();
+          setSkillVfx({ id: slamId, type: 'slam' });
+          setTimeout(() => setSkillVfx((cur) => (cur?.id === slamId ? null : cur)), 560);
+          spawnFloatingText(`RAGE SLAM! -${finalDmg}`, true, false, { colorClass: 'text-orange-400' });
+          if (berserkerHealed) {
+            setTimeout(() => {
+              spawnFloatingText('+1 ♥ ดูดเลือด!', false, false, { target: 'knight', colorClass: 'text-rose-300' });
+            }, 140);
+          }
+          if (sfxEnabled) playRpgSfx('crit');
+        } else if (isAssassinShadow) {
+          const shadowId = Date.now() + Math.random();
+          setSkillVfx({ id: shadowId, type: 'shadow' });
+          setTimeout(() => setSkillVfx((cur) => (cur?.id === shadowId ? null : cur)), 820);
+          spawnFloatingText(`KUNAI x3 -${finalDmg}!`, true, false, { colorClass: 'text-cyan-300' });
+          setTimeout(() => {
+            if (sfxEnabled) playRpgSfx('hit');
+          }, 150);
+          setTimeout(() => {
+            if (sfxEnabled) playRpgSfx('hit');
+          }, 300);
+          if (assassinStolenGold > 0) {
+            setTimeout(() => {
+              spawnFloatingText(`+${assassinStolenGold.toLocaleString()}G`, false, true);
+            }, 320);
+          }
+          if (sfxEnabled) playRpgSfx('crit');
+        } else if (isSwordsmanExecute) {
           const vfxId = Date.now() + Math.random();
           setSkillVfx({ id: vfxId, type: 'execute' });
           setTimeout(() => setSkillVfx((cur) => (cur?.id === vfxId ? null : cur)), 420);
@@ -1429,18 +1890,37 @@ export default function BossTowerGamePage() {
         }
 
         setTimeout(() => setBossHitAnim(false), 180);
-      }, 90);
-      setTimeout(() => setIsKnightDashing(false), 290);
+      }, heroClass === 'berserker' ? 310 : 90);
 
       setTotalDamage((prev) => prev + totalHitDmg);
 
-      const nextHp = Math.max(0, bossHp - totalHitDmg);
+      const liveBossHp = bossHpRef.current;
+      const hadLethalInFlight = liveBossHp <= 0;
+      const overflowDmg = isSwordsmanCleave && !isSwordsmanExecute ? Math.max(0, totalHitDmg - liveBossHp) : 0;
+      const nextHp = Math.max(0, liveBossHp - totalHitDmg);
+      const hitRunVersion = runVersionRef.current;
       bossHpRef.current = nextHp;
 
-      if (nextHp <= 0) {
-        defeatCurrentBoss(activeItem.isGolden || isArcherTwinShot ? 320 : 220);
-      } else {
-        setBossHp(nextHp);
+      if (heroClass === 'berserker') {
+        if (!hadLethalInFlight && nextHp <= 0) {
+          bossStunPauseUntilRef.current = Math.max(bossStunPauseUntilRef.current, Date.now() + 450);
+        }
+        setTimeout(() => {
+          if (runVersionRef.current !== hitRunVersion) return;
+          if (!hadLethalInFlight) {
+            if (nextHp <= 0) {
+              defeatCurrentBoss(activeItem.isGolden ? 260 : 180, overflowDmg);
+            } else {
+              setBossHp(nextHp);
+            }
+          }
+        }, 330);
+      } else if (!hadLethalInFlight) {
+        if (nextHp <= 0) {
+          defeatCurrentBoss(activeItem.isGolden || isArcherTwinShot ? 320 : 220, overflowDmg);
+        } else {
+          setBossHp(nextHp);
+        }
       }
     } else {
       // Wrong word on Spacebar -> Knight whiffs/misses & Boss dodges! Keep 25% of current combo.
@@ -1839,9 +2319,11 @@ export default function BossTowerGamePage() {
           >
             {/* LEFT: Player Hearts + Pixel Hero */}
             <div
-              className={`relative flex flex-col items-center transition-transform duration-150 ease-out z-20 ${
+              className={`relative flex flex-col items-center transition-transform ease-out z-20 ${
+                heroClass === 'berserker' && isKnightDashing ? 'duration-300' : 'duration-150'
+              } ${
                 isKnightDashing || isKnightMissing
-                  ? samuraiWaveVfx
+                  ? samuraiWaveVfx || isKnightSmiting
                     ? 'translate-x-0'
                     : heroConfig.isRanged
                       ? 'translate-x-5'
@@ -1878,7 +2360,16 @@ export default function BossTowerGamePage() {
 
               {/* Single-Row Hearts (Shields coat directly along the heart outline at normal size) */}
               <div
-                className={`mb-2.5 flex items-center justify-center flex-nowrap gap-1 transition-opacity ${
+                className={`relative z-30 flex items-center justify-center flex-nowrap gap-1 transition-opacity ${
+                  phase === 'playing' &&
+                  (heroClass === 'knight' ||
+                    heroClass === 'swordsman' ||
+                    heroClass === 'archer' ||
+                    heroClass === 'assassin' ||
+                    heroClass === 'berserker')
+                    ? 'mb-2'
+                    : 'mb-4'
+                } ${
                   isKnightDashing || isKnightMissing ? 'opacity-0' : 'opacity-100'
                 }`}
               >
@@ -1905,6 +2396,62 @@ export default function BossTowerGamePage() {
                   });
                 })()}
               </div>
+
+              {/* Tiny 8-bit Pixel Passive Charge Pips (Knight 5, Samurai 4, Archer 5, Assassin 4, Berserker 4) */}
+              {phase === 'playing' &&
+                (heroClass === 'knight' ||
+                  heroClass === 'swordsman' ||
+                  heroClass === 'archer' ||
+                  heroClass === 'assassin' ||
+                  heroClass === 'berserker') &&
+                (() => {
+                  const totalPips =
+                    heroClass === 'swordsman' || heroClass === 'assassin' || heroClass === 'berserker'
+                      ? 4
+                      : 5;
+                  const modVal = combo % totalPips;
+                  const isTriggeredFull = isPassiveGaugeFull && combo > 0 && modVal === 0;
+                  const filledPips = isTriggeredFull ? totalPips : modVal;
+                  const isReadyNext = !isTriggeredFull && filledPips === totalPips - 1;
+                  const activeBg =
+                    heroClass === 'swordsman'
+                      ? 'bg-rose-500'
+                      : heroClass === 'archer'
+                        ? 'bg-emerald-400'
+                        : heroClass === 'assassin'
+                          ? 'bg-cyan-400'
+                          : heroClass === 'berserker'
+                            ? 'bg-orange-500'
+                            : 'bg-sky-400';
+
+                  return (
+                    <div
+                      className={`relative z-30 mb-4 sm:mb-5 flex items-center justify-center gap-1 transition-opacity ${
+                        (isKnightDashing || isKnightMissing) && !samuraiWaveVfx && !isKnightSmiting
+                          ? 'opacity-0'
+                          : 'opacity-100'
+                      }`}
+                    >
+                      {Array.from({ length: totalPips }).map((_, idx) => {
+                        const isLit = idx < filledPips;
+                        return (
+                          <span
+                            key={idx}
+                            className={`h-1.5 w-3 border border-slate-900 shadow-[1px_1px_0_rgba(15,23,42,0.75)] transition-colors ${
+                              isTriggeredFull
+                                ? 'bg-amber-300 shadow-[0_0_6px_rgba(253,224,71,0.95)]'
+                                : isReadyNext && isLit
+                                  ? 'bg-amber-300 animate-pulse'
+                                  : isLit
+                                    ? activeBg
+                                    : 'bg-slate-900/45'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
               <div className="relative flex flex-col items-center">
                 {/* Archer 2nd Twin-Shot Arrow flying straight across the arena */}
@@ -1979,13 +2526,15 @@ export default function BossTowerGamePage() {
                 </>
               )}
 
-              <PixelKnight
+              <div className={heroClass === 'berserker' && isKnightDashing ? 'animate-berserker-jump' : ''}>
+                <PixelKnight
                   heroClass={heroClass}
                   isDashing={isKnightDashing}
                   isHurt={isKnightHurt}
                   isBlocking={isKnightBlocking}
                   isDefeated={phase === 'gameover'}
                   isCritSlash={isCritSlash}
+                  isCastingSpecial={isKnightSmiting}
                   chargeProgress={
                     phase === 'playing' && currentRow[activeWordIdx]?.word.length
                       ? Math.min(1, inputBuffer.length / currentRow[activeWordIdx].word.length)
@@ -1994,9 +2543,79 @@ export default function BossTowerGamePage() {
                   isChargingGolden={Boolean(currentRow[activeWordIdx]?.isGolden)}
                   isMissing={isKnightMissing}
                 />
+              </div>
                 <div className="h-2 w-18 -mt-2 rounded-full bg-slate-900/20 blur-[2px]" />
               </div>
             </div>
+
+            {/* ✨ Necromancer Standing Shadow Knight Minions (Raised on Kill, Tank Boss Hits, Independent Cooldown & Dash!) */}
+            {heroClass === 'necromancer' && necroMinionSlots.length > 0 && (
+              <div className="pointer-events-none absolute left-28 sm:left-40 bottom-0 z-20 flex items-end gap-1.5 sm:gap-2.5">
+                {necroMinionSlots.map((slot, mIdx) => {
+                  const dashDistanceClass =
+                    mIdx === 0
+                      ? 'translate-x-[38vw] sm:translate-x-[300px] md:translate-x-[380px] lg:translate-x-[450px]'
+                      : mIdx === 1
+                        ? 'translate-x-[30vw] sm:translate-x-[235px] md:translate-x-[310px] lg:translate-x-[380px]'
+                        : 'translate-x-[22vw] sm:translate-x-[170px] md:translate-x-[240px] lg:translate-x-[310px]';
+                  const cdColorClass =
+                    slot.variant === 0 ? 'bg-emerald-400' : slot.variant === 1 ? 'bg-fuchsia-400' : 'bg-amber-400';
+
+                  return (
+                    <div
+                      key={slot.id}
+                      className={`relative flex flex-col items-center transition-transform duration-150 ease-out ${
+                        slot.isDashing ? dashDistanceClass : 'translate-x-0'
+                      }`}
+                    >
+                      {/* Minion Hearts (shows how many hits left to tank for Witch!) */}
+                      <div
+                        className={`mb-0.5 flex items-center justify-center gap-0.5 transition-opacity ${
+                          slot.isDashing ? 'opacity-0' : 'opacity-100'
+                        }`}
+                      >
+                        {Array.from({ length: slot.maxHp }).map((_, hIdx) => (
+                          <Heart
+                            key={hIdx}
+                            size={10}
+                            strokeWidth={2.2}
+                            className={
+                              hIdx < slot.hp
+                                ? slot.variant === 0
+                                  ? 'text-emerald-400 fill-emerald-400'
+                                  : slot.variant === 1
+                                    ? 'text-fuchsia-400 fill-fuchsia-400'
+                                    : 'text-amber-300 fill-amber-300'
+                                : 'text-slate-900/60 fill-slate-900/40'
+                            }
+                          />
+                        ))}
+                      </div>
+
+                      {/* Individual Minion Pixel Cooldown Bar */}
+                      <div
+                        className={`relative z-30 mb-2 h-1 w-8 sm:w-10 border border-slate-900 bg-slate-950/70 overflow-hidden transition-opacity ${
+                          slot.isDashing ? 'opacity-0' : 'opacity-100'
+                        }`}
+                      >
+                        <div
+                          className={`h-full ${cdColorClass} transition-[width] duration-75`}
+                          style={{ width: `${slot.cdPct}%` }}
+                        />
+                      </div>
+
+                      <PixelNecroMinion
+                        variant={slot.variant}
+                        isDashing={slot.isDashing}
+                        isHurt={slot.isHurt}
+                        sizeClass="w-11 h-11 sm:w-14 sm:h-14"
+                      />
+                      <div className="h-1.5 w-9 sm:w-11 -mt-1.5 rounded-full bg-slate-900/25 blur-[2px]" />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* RIGHT: Boss HP Bar + Boss Monster */}
             <div
@@ -2017,11 +2636,13 @@ export default function BossTowerGamePage() {
                     >
                       <div
                         className={`font-black tracking-wide whitespace-nowrap animate-dmg-pop ${
-                          d.isGold
-                            ? 'text-lg sm:text-2xl text-amber-300 [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_0_12px_rgba(251,191,36,0.5)]'
-                            : d.isCrit
-                              ? 'text-xl sm:text-3xl text-amber-300 [text-shadow:0_3px_0_rgba(15,23,42,0.9),0_6px_14px_rgba(15,23,42,0.45)]'
-                              : 'text-lg sm:text-xl text-white [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_4px_10px_rgba(15,23,42,0.45)]'
+                          d.colorClass
+                            ? `${d.isCrit ? 'text-xl sm:text-3xl' : 'text-base sm:text-xl'} ${d.colorClass} [text-shadow:0_2px_0_rgba(15,23,42,0.95),0_4px_12px_rgba(15,23,42,0.5)]`
+                            : d.isGold
+                              ? 'text-lg sm:text-2xl text-amber-300 [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_0_12px_rgba(251,191,36,0.5)]'
+                              : d.isCrit
+                                ? 'text-xl sm:text-3xl text-amber-300 [text-shadow:0_3px_0_rgba(15,23,42,0.9),0_6px_14px_rgba(15,23,42,0.45)]'
+                                : 'text-lg sm:text-xl text-white [text-shadow:0_2px_0_rgba(15,23,42,0.9),0_4px_10px_rgba(15,23,42,0.45)]'
                         }`}
                       >
                         {d.text}
@@ -2054,42 +2675,112 @@ export default function BossTowerGamePage() {
               </div>
 
               <div className="relative flex flex-col items-center">
-                {/* Crisp Pixel-Art Impact Starburst + Sparks */}
+                {/* Crisp Pixel-Art Impact Starburst + Sparks (Berserker gets Hand-Pixelled Diagonal Axe Slash!) */}
                 {hitBurst && (
-                  <div key={hitBurst.id} className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
-                    <svg
-                      viewBox="0 0 16 16"
-                      shapeRendering="crispEdges"
-                      className={`absolute ${hitBurst.isCrit ? 'w-20 h-20' : 'w-14 h-14'} animate-pixel-slash`}
-                    >
-                      <rect x="7" y="1" width="2" height="14" fill={hitBurst.isCrit ? '#fde047' : '#ffffff'} />
-                      <rect x="1" y="7" width="14" height="2" fill={hitBurst.isCrit ? '#fde047' : '#ffffff'} />
-                      <rect x="3" y="3" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
-                      <rect x="11" y="3" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
-                      <rect x="3" y="11" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
-                      <rect x="11" y="11" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
-                      <rect x="6" y="6" width="4" height="4" fill="#ffffff" />
-                    </svg>
-                    {[
-                      { sx: '-34px', sy: '-26px', c: hitBurst.isCrit ? '#fde047' : '#ffffff' },
-                      { sx: '34px', sy: '-22px', c: hitBurst.isCrit ? '#f59e0b' : '#fde047' },
-                      { sx: '-28px', sy: '18px', c: hitBurst.isCrit ? '#f97316' : '#ffffff' },
-                      { sx: '30px', sy: '16px', c: hitBurst.isCrit ? '#fde047' : '#38bdf8' }
-                    ].map((sp, idx) => (
-                      <span
-                        key={idx}
-                        style={
-                          {
-                            '--sx': sp.sx,
-                            '--sy': sp.sy,
-                            backgroundColor: sp.c
-                          } as React.CSSProperties
-                        }
-                        className={`absolute ${
-                          hitBurst.isCrit ? 'h-2.5 w-2.5' : 'h-2 w-2'
-                        } animate-hit-spark`}
-                      />
-                    ))}
+                  <div key={hitBurst.id} className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center overflow-visible">
+                    {heroClass === 'berserker' ? (
+                      <>
+                        <svg
+                          viewBox="0 0 24 24"
+                          shapeRendering="crispEdges"
+                          className={`absolute ${
+                            hitBurst.isCrit ? 'w-28 h-28 sm:w-32 sm:h-32' : 'w-22 h-22 sm:w-26 sm:h-26'
+                          } animate-berserker-boom drop-shadow-[0_0_8px_rgba(249,115,22,0.85)]`}
+                        >
+                          {/* Pure Orthogonal Pixel-Stepped Diagonal Axe Slash (Top-Right -> Bottom-Left) */}
+                          {/* Outer Crimson Glow Trail */}
+                          <rect x="20" y="1" width="2" height="1" fill="#dc2626" />
+                          <rect x="18" y="2" width="3" height="2" fill="#dc2626" />
+                          <rect x="15" y="4" width="4" height="2" fill="#ef4444" />
+                          <rect x="12" y="6" width="5" height="2" fill="#ef4444" />
+                          <rect x="10" y="8" width="5" height="3" fill="#ef4444" />
+                          <rect x="8" y="11" width="5" height="3" fill="#ef4444" />
+                          <rect x="6" y="14" width="4" height="3" fill="#dc2626" />
+                          <rect x="4" y="17" width="4" height="2" fill="#dc2626" />
+                          <rect x="2" y="19" width="3" height="2" fill="#dc2626" />
+                          <rect x="1" y="21" width="2" height="1" fill="#dc2626" />
+
+                          {/* Blazing Fiery Orange Mid-Cut */}
+                          <rect x="17" y="3" width="2" height="2" fill="#f97316" />
+                          <rect x="14" y="5" width="3" height="2" fill="#f97316" />
+                          <rect x="12" y="7" width="3" height="2" fill="#f97316" />
+                          <rect x="10" y="9" width="3" height="3" fill="#f97316" />
+                          <rect x="8" y="12" width="3" height="2" fill="#f97316" />
+                          <rect x="6" y="14" width="3" height="2" fill="#f97316" />
+                          <rect x="4" y="16" width="2" height="2" fill="#f97316" />
+                          <rect x="3" y="18" width="2" height="1" fill="#f97316" />
+
+                          {/* Razor White-Gold Cutting Edge */}
+                          <rect x="15" y="5" width="2" height="1" fill="#fde047" />
+                          <rect x="13" y="6" width="2" height="2" fill="#fde047" />
+                          <rect x="11" y="8" width="2" height="2" fill="#ffffff" />
+                          <rect x="9" y="10" width="2" height="3" fill="#ffffff" />
+                          <rect x="7" y="13" width="2" height="2" fill="#fde047" />
+                          <rect x="5" y="15" width="2" height="2" fill="#fde047" />
+
+                          {/* Crisp Center Impact Star */}
+                          <rect x="10" y="6" width="2" height="10" fill="#fde047" />
+                          <rect x="6" y="10" width="10" height="2" fill="#fde047" />
+                          <rect x="9" y="9" width="4" height="4" fill="#ffffff" />
+                        </svg>
+                        {[
+                          { sx: '-34px', sy: '-26px', c: '#fde047' },
+                          { sx: '34px', sy: '-24px', c: '#f97316' },
+                          { sx: '-32px', sy: '20px', c: '#ef4444' },
+                          { sx: '32px', sy: '20px', c: '#fde047' }
+                        ].map((sp, idx) => (
+                          <span
+                            key={idx}
+                            style={
+                              {
+                                '--sx': sp.sx,
+                                '--sy': sp.sy,
+                                backgroundColor: sp.c
+                              } as React.CSSProperties
+                            }
+                            className={`absolute ${
+                              hitBurst.isCrit ? 'h-2.5 w-2.5' : 'h-2 w-2'
+                            } animate-hit-spark`}
+                          />
+                        ))}
+                      </>
+                    ) : (
+                      <>
+                        <svg
+                          viewBox="0 0 16 16"
+                          shapeRendering="crispEdges"
+                          className={`absolute ${hitBurst.isCrit ? 'w-20 h-20' : 'w-14 h-14'} animate-pixel-slash`}
+                        >
+                          <rect x="7" y="1" width="2" height="14" fill={hitBurst.isCrit ? '#fde047' : '#ffffff'} />
+                          <rect x="1" y="7" width="14" height="2" fill={hitBurst.isCrit ? '#fde047' : '#ffffff'} />
+                          <rect x="3" y="3" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
+                          <rect x="11" y="3" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
+                          <rect x="3" y="11" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
+                          <rect x="11" y="11" width="2" height="2" fill={hitBurst.isCrit ? '#f97316' : '#38bdf8'} />
+                          <rect x="6" y="6" width="4" height="4" fill="#ffffff" />
+                        </svg>
+                        {[
+                          { sx: '-34px', sy: '-26px', c: hitBurst.isCrit ? '#fde047' : '#ffffff' },
+                          { sx: '34px', sy: '-22px', c: hitBurst.isCrit ? '#f59e0b' : '#fde047' },
+                          { sx: '-28px', sy: '18px', c: hitBurst.isCrit ? '#f97316' : '#ffffff' },
+                          { sx: '30px', sy: '16px', c: hitBurst.isCrit ? '#fde047' : '#38bdf8' }
+                        ].map((sp, idx) => (
+                          <span
+                            key={idx}
+                            style={
+                              {
+                                '--sx': sp.sx,
+                                '--sy': sp.sy,
+                                backgroundColor: sp.c
+                              } as React.CSSProperties
+                            }
+                            className={`absolute ${
+                              hitBurst.isCrit ? 'h-2.5 w-2.5' : 'h-2 w-2'
+                            } animate-hit-spark`}
+                          />
+                        ))}
+                      </>
+                    )}
                   </div>
                 )}
 
@@ -2178,6 +2869,168 @@ export default function BossTowerGamePage() {
                   </div>
                 )}
 
+                {skillVfx?.type === 'smite' && (
+                  <div
+                    key={`skill-smite-${skillVfx.id}`}
+                    className="pointer-events-none absolute -inset-x-10 -top-36 -bottom-2 z-30 flex items-end justify-center overflow-visible"
+                  >
+                    {/* Knight Celestial Holy Smite: Heavenly Halo + Multi-Layer Radiant Light Pillar + Starburst on Boss */}
+                    <svg
+                      viewBox="0 0 56 72"
+                      shapeRendering="crispEdges"
+                      className="h-64 w-48 sm:h-72 sm:w-56 animate-pixel-smite drop-shadow-[0_0_16px_rgba(250,204,21,0.75)]"
+                    >
+                      {/* Heavenly Golden Halo Ring high above the boss */}
+                      <rect x="14" y="5" width="28" height="2" fill="#fde047" opacity="0.85" />
+                      <rect x="10" y="7" width="36" height="2" fill="#facc15" />
+                      <rect x="14" y="9" width="28" height="2" fill="#ffffff" />
+                      <rect x="18" y="11" width="20" height="1" fill="#7dd3fc" opacity="0.9" />
+                      {/* Outer Soft Sky-Gold Light Curtain */}
+                      <rect x="16" y="10" width="24" height="54" fill="#38bdf8" opacity="0.22" />
+                      <rect x="19" y="8" width="18" height="56" fill="#7dd3fc" opacity="0.38" />
+                      {/* Radiant Golden-Cyan Main Shaft */}
+                      <rect x="22" y="6" width="12" height="58" fill="#38bdf8" opacity="0.65" />
+                      <rect x="24" y="4" width="8" height="60" fill="#fde047" opacity="0.92" />
+                      <rect x="26" y="2" width="4" height="62" fill="#fef9c3" />
+                      <rect x="27" y="0" width="2" height="64" fill="#ffffff" />
+                      {/* Shimmering Side Light Rays */}
+                      <rect x="15" y="16" width="2" height="22" fill="#bae6fd" opacity="0.5" />
+                      <rect x="39" y="14" width="2" height="24" fill="#bae6fd" opacity="0.5" />
+                      <rect x="18" y="26" width="2" height="26" fill="#fef08a" opacity="0.6" />
+                      <rect x="36" y="24" width="2" height="28" fill="#fef08a" opacity="0.6" />
+                      {/* Blazing Starburst Impact on Monster's Head */}
+                      <rect x="10" y="38" width="36" height="2" fill="#7dd3fc" opacity="0.8" />
+                      <rect x="14" y="37" width="28" height="4" fill="#fde047" />
+                      <rect x="18" y="38" width="20" height="2" fill="#ffffff" />
+                      <rect x="26" y="26" width="4" height="26" fill="#fde047" />
+                      <rect x="27" y="28" width="2" height="22" fill="#ffffff" />
+                      <rect x="22" y="34" width="12" height="10" fill="#fef9c3" opacity="0.9" />
+                      <rect x="24" y="36" width="8" height="6" fill="#ffffff" />
+                      {/* Ground Radiant Shockwave Ring */}
+                      <rect x="4" y="64" width="48" height="2" fill="#38bdf8" opacity="0.7" />
+                      <rect x="8" y="62" width="40" height="4" fill="#7dd3fc" opacity="0.85" />
+                      <rect x="12" y="63" width="32" height="3" fill="#fde047" />
+                      <rect x="18" y="64" width="20" height="2" fill="#ffffff" />
+                      {/* Floating Celestial Pixel Sparkles */}
+                      <rect x="8" y="18" width="2" height="2" fill="#fef08a" />
+                      <rect x="46" y="22" width="2" height="2" fill="#fef08a" />
+                      <rect x="11" y="48" width="2" height="2" fill="#ffffff" />
+                      <rect x="43" y="46" width="2" height="2" fill="#7dd3fc" />
+                      <rect x="14" y="28" width="2" height="2" fill="#ffffff" />
+                      <rect x="40" y="32" width="2" height="2" fill="#fde047" />
+                      <rect x="6" y="56" width="2" height="2" fill="#fde047" />
+                      <rect x="48" y="54" width="2" height="2" fill="#ffffff" />
+                    </svg>
+                  </div>
+                )}
+
+                {skillVfx?.type === 'slam' && (
+                  <div
+                    key={`skill-slam-${skillVfx.id}`}
+                    className="pointer-events-none absolute -inset-8 z-30 flex items-center justify-center overflow-visible"
+                  >
+                    {/* Berserker Rage Slam: Pure 16-bit Pixel-Stepped Twin X-Cleave (Zero Rotated Sticks!) */}
+                    <svg
+                      viewBox="0 0 32 32"
+                      shapeRendering="crispEdges"
+                      className="h-40 w-40 sm:h-48 sm:w-48 animate-berserker-boom drop-shadow-[0_0_12px_rgba(249,115,22,0.9)]"
+                    >
+                      {/* Diagonal Slash 1 (Top-Left -> Bottom-Right, pure pixel steps) */}
+                      <rect x="1" y="2" width="2" height="2" fill="#dc2626" />
+                      <rect x="3" y="3" width="3" height="3" fill="#dc2626" />
+                      <rect x="5" y="5" width="4" height="4" fill="#ef4444" />
+                      <rect x="8" y="8" width="5" height="5" fill="#f97316" />
+                      <rect x="12" y="12" width="8" height="8" fill="#f97316" />
+                      <rect x="19" y="19" width="5" height="5" fill="#f97316" />
+                      <rect x="23" y="23" width="4" height="4" fill="#ef4444" />
+                      <rect x="26" y="26" width="3" height="3" fill="#dc2626" />
+                      <rect x="29" y="28" width="2" height="2" fill="#dc2626" />
+
+                      {/* Diagonal Slash 2 (Top-Right -> Bottom-Left, pure pixel steps) */}
+                      <rect x="29" y="2" width="2" height="2" fill="#dc2626" />
+                      <rect x="26" y="3" width="3" height="3" fill="#dc2626" />
+                      <rect x="23" y="5" width="4" height="4" fill="#ef4444" />
+                      <rect x="19" y="8" width="5" height="5" fill="#f97316" />
+                      <rect x="8" y="19" width="5" height="5" fill="#f97316" />
+                      <rect x="5" y="23" width="4" height="4" fill="#ef4444" />
+                      <rect x="3" y="26" width="3" height="3" fill="#dc2626" />
+                      <rect x="1" y="28" width="2" height="2" fill="#dc2626" />
+
+                      {/* Razor Golden-White Core Along Both Cuts */}
+                      <rect x="6" y="6" width="2" height="2" fill="#fde047" />
+                      <rect x="8" y="8" width="3" height="3" fill="#fde047" />
+                      <rect x="11" y="11" width="3" height="3" fill="#ffffff" />
+                      <rect x="18" y="18" width="3" height="3" fill="#ffffff" />
+                      <rect x="21" y="21" width="3" height="3" fill="#fde047" />
+                      <rect x="24" y="24" width="2" height="2" fill="#fde047" />
+
+                      <rect x="24" y="6" width="2" height="2" fill="#fde047" />
+                      <rect x="21" y="8" width="3" height="3" fill="#fde047" />
+                      <rect x="18" y="11" width="3" height="3" fill="#ffffff" />
+                      <rect x="11" y="18" width="3" height="3" fill="#ffffff" />
+                      <rect x="8" y="21" width="3" height="3" fill="#fde047" />
+                      <rect x="6" y="24" width="2" height="2" fill="#fde047" />
+
+                      {/* Center X-Cross Impact Star */}
+                      <rect x="15" y="6" width="2" height="20" fill="#fde047" />
+                      <rect x="6" y="15" width="20" height="2" fill="#fde047" />
+                      <rect x="13" y="13" width="6" height="6" fill="#ffffff" />
+
+                      {/* Crisp Corner Ember Sparks */}
+                      <rect x="15" y="2" width="2" height="2" fill="#ffffff" />
+                      <rect x="15" y="28" width="2" height="2" fill="#ffffff" />
+                      <rect x="2" y="15" width="2" height="2" fill="#fde047" />
+                      <rect x="28" y="15" width="2" height="2" fill="#fde047" />
+                    </svg>
+                  </div>
+                )}
+
+                {skillVfx?.type === 'shadow' && (
+                  <div
+                    key={`skill-shadow-${skillVfx.id}`}
+                    className="pointer-events-none absolute -inset-6 z-30 flex items-center justify-center overflow-visible"
+                  >
+                    {/* 3 Distinct 16-bit Pixel Ninja Kunai fanning cleanly out of Assassin's hand into Boss! */}
+                    {[
+                      { sy: '-28px', rot: '-4deg', delay: '0ms' },
+                      { sy: '0px', rot: '0deg', delay: '95ms' },
+                      { sy: '28px', rot: '4deg', delay: '190ms' }
+                    ].map((kn, idx) => (
+                      <svg
+                        key={idx}
+                        viewBox="0 0 36 10"
+                        shapeRendering="crispEdges"
+                        style={
+                          {
+                            '--sy': kn.sy,
+                            '--rot': kn.rot,
+                            animationDelay: kn.delay
+                          } as React.CSSProperties
+                        }
+                        className="absolute w-24 h-6 sm:w-28 sm:h-7 animate-pixel-shuriken drop-shadow-[0_0_6px_rgba(34,211,238,0.8)]"
+                      >
+                        {/* Sleek Electric-Cyan Speed Trail */}
+                        <rect x="0" y="4" width="12" height="2" fill="#06b6d4" opacity="0.45" />
+                        <rect x="6" y="4" width="10" height="2" fill="#22d3ee" opacity="0.75" />
+                        {/* Crimson Pommel Ring */}
+                        <rect x="13" y="3" width="3" height="4" fill="#e11d48" />
+                        <rect x="14" y="4" width="1" height="2" fill="#0f172a" />
+                        {/* Wrapped Dark Handle */}
+                        <rect x="16" y="4" width="5" height="2" fill="#1e293b" />
+                        <rect x="18" y="4" width="1" height="2" fill="#94a3b8" />
+                        {/* Razor Steel Diamond Kunai Blade */}
+                        <rect x="21" y="2" width="3" height="6" fill="#334155" />
+                        <rect x="22" y="2" width="5" height="6" fill="#94a3b8" />
+                        <rect x="23" y="3" width="6" height="4" fill="#e2e8f0" />
+                        <rect x="29" y="3" width="4" height="4" fill="#ffffff" />
+                        <rect x="33" y="4" width="3" height="2" fill="#ffffff" />
+                        {/* Bright Cyan Edge Glint */}
+                        <rect x="23" y="2" width="7" height="1" fill="#22d3ee" />
+                      </svg>
+                    ))}
+                  </div>
+                )}
+
                 {skillVfx?.type === 'execute' && (
                   <div key={`skill-execute-${skillVfx.id}`} className="pointer-events-none absolute -inset-8 z-30 flex items-center justify-center overflow-visible">
                     {/* Samurai Iaijutsu Execute: Wide Razor Crimson-White Flash Cut + Sakura Petals */}
@@ -2260,6 +3113,49 @@ export default function BossTowerGamePage() {
                       <rect x="8" y="8" width="8" height="8" fill="#fef08a" />
                       <rect x="10" y="10" width="4" height="4" fill="#ffffff" />
                     </svg>
+                  </div>
+                )}
+
+                {/* Samurai Crimson Bleed: Sleek 16-bit Katana Cut + Delicate Glossy Pixel Blood Drops */}
+                {isBossBleeding && heroClass === 'swordsman' && phase === 'playing' && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 z-30 overflow-visible"
+                  >
+                    {/* Subtle Crimson Katana Slash Wound across Boss */}
+                    <svg
+                      viewBox="0 0 24 24"
+                      shapeRendering="crispEdges"
+                      className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 sm:w-20 sm:h-20 opacity-85 animate-pulse"
+                    >
+                      <rect x="5" y="17" width="3" height="2" fill="#991b1b" />
+                      <rect x="7" y="15" width="4" height="2" fill="#dc2626" />
+                      <rect x="10" y="12" width="4" height="3" fill="#ef4444" />
+                      <rect x="13" y="9" width="4" height="3" fill="#dc2626" />
+                      <rect x="16" y="7" width="3" height="2" fill="#991b1b" />
+                      <rect x="11" y="13" width="2" height="1" fill="#fecdd3" />
+                    </svg>
+
+                    {/* 3 Small Crisp Glossy Crimson Pixel Droplets trickling from the wound */}
+                    {[
+                      { left: '34%', top: '44%', delay: '0ms' },
+                      { left: '52%', top: '38%', delay: '280ms' },
+                      { left: '64%', top: '48%', delay: '540ms' }
+                    ].map((drop, idx) => (
+                      <svg
+                        key={idx}
+                        viewBox="0 0 4 6"
+                        shapeRendering="crispEdges"
+                        style={{ left: drop.left, top: drop.top, animationDelay: drop.delay }}
+                        className="absolute w-2 h-3 sm:w-2.5 sm:h-3.5 animate-pixel-bleed"
+                      >
+                        <rect x="1" y="0" width="2" height="1" fill="#f43f5e" />
+                        <rect x="1" y="1" width="2" height="2" fill="#dc2626" />
+                        <rect x="0" y="3" width="4" height="2" fill="#dc2626" />
+                        <rect x="1" y="5" width="2" height="1" fill="#991b1b" />
+                        <rect x="1" y="3" width="1" height="1" fill="#fda4af" />
+                      </svg>
+                    ))}
                   </div>
                 )}
 
@@ -2577,7 +3473,10 @@ export default function BossTowerGamePage() {
             }`}
           >
             {nextRow.map((item, idx) => (
-              <span key={`next-${idx}-${item.word}`} className={item.isGolden ? 'text-amber-500/80 font-semibold' : ''}>
+              <span
+                key={`next-${idx}-${item.word}`}
+                className={item.isGolden ? 'text-amber-500/80 font-semibold' : ''}
+              >
                 {toStandardDisplayOrder(
                   language === 'english' && isCapsLockOn ? item.word.toUpperCase() : item.word
                 )}
@@ -2850,11 +3749,19 @@ export default function BossTowerGamePage() {
       {isHeroModalOpen && (
         <PixelHeroSelectModal
           selectedHero={heroClass}
+          unlockedHeroes={unlockedHeroes}
+          gold={gold}
           onSelectHero={(id) => {
+            if (!unlockedHeroes.includes(id)) return;
             setHeroClass(id);
+            const nextCfg = getHeroClassConfig(id);
+            if (phase === 'ready') {
+              const nextHeroSkills = skillsByHero[id] ?? DEFAULT_SKILLS;
+              setPlayerHp(Math.max(2, 5 + nextHeroSkills.maxHp + nextCfg.hpBonus));
+              setShields(nextHeroSkills.startShield + nextCfg.shieldBonus);
+            }
             if (sfxEnabled) playRpgSfx('shield_block');
             if (id !== heroClass) {
-              const nextCfg = getHeroClassConfig(id);
               logBossTowerEvent({
                 action: 'change_hero',
                 heroClass: id,
@@ -2862,6 +3769,7 @@ export default function BossTowerGamePage() {
               });
             }
           }}
+          onUnlockHero={unlockHero}
           onClose={() => setIsHeroModalOpen(false)}
         />
       )}

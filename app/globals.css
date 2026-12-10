@@ -1124,3 +1124,177 @@ textarea {
   animation: pixelBurnFlicker 380ms steps(3, end) infinite;
   will-change: transform, opacity;
 }
+
+@keyframes pixelHolySmite {
+  0% {
+    transform: scaleX(0.35) scaleY(0.85);
+    opacity: 0;
+  }
+  14% {
+    transform: scaleX(1.12) scaleY(1);
+    opacity: 1;
+  }
+  30% {
+    transform: scaleX(1) scaleY(1);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleX(1.04) scaleY(1);
+    opacity: 0.96;
+  }
+  100% {
+    transform: scaleX(0.65) scaleY(1.04);
+    opacity: 0;
+  }
+}
+
+.animate-pixel-smite {
+  animation: pixelHolySmite 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes pixelBleedDrop {
+  0% {
+    transform: translate3d(0, -4px, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  85% {
+    transform: translate3d(0, 18px, 0);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(0, 24px, 0);
+    opacity: 0;
+  }
+}
+
+.animate-pixel-bleed {
+  animation: pixelBleedDrop 820ms steps(5, end) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes pixelShurikenFly {
+  0% {
+    transform: translate3d(clamp(-560px, -50vw, -210px), 2px, 0) rotate(var(--rot, 0deg)) scale(0.85);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  84% {
+    transform: translate3d(-4px, var(--sy, 0px), 0) rotate(var(--rot, 0deg)) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(20px, var(--sy, 0px), 0) rotate(var(--rot, 0deg)) scale(0.92);
+    opacity: 0;
+  }
+}
+
+.animate-pixel-shuriken {
+  opacity: 0;
+  animation: pixelShurikenFly 480ms cubic-bezier(0.18, 0.85, 0.25, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes pixelDashWind {
+  0% {
+    opacity: 0.9;
+    transform: translate3d(0, 0, 0);
+  }
+  70% {
+    opacity: 0.8;
+    transform: translate3d(-6px, 0, 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-12px, 0, 0);
+  }
+}
+
+.animate-dash-wind {
+  animation: pixelDashWind 220ms ease-out both;
+  will-change: transform, opacity;
+}
+
+.animate-berserker-dash-wind {
+  animation: pixelDashWind 240ms ease-out both;
+  will-change: transform, opacity;
+}
+
+@keyframes pixelBerserkerJump {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.06, 0.9) rotate(-10deg);
+  }
+  24% {
+    transform: translate3d(0, -78px, 0) scale(0.95, 1.07) rotate(-4deg);
+  }
+  48% {
+    transform: translate3d(0, -118px, 0) scale(1, 1) rotate(10deg);
+  }
+  72% {
+    transform: translate3d(10px, -16px, 0) scale(1.06, 1.04) rotate(18deg);
+  }
+  80% {
+    transform: translate3d(14px, 3px, 0) scale(1.16, 0.86) rotate(8deg);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1, 1) rotate(0deg);
+  }
+}
+
+.animate-berserker-jump {
+  animation: pixelBerserkerJump 450ms cubic-bezier(0.22, 0.65, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+@keyframes pixelBerserkerCleave {
+  0% {
+    opacity: 0;
+    transform: translate3d(-6px, -18px, 0) scale(0.8) rotate(-12deg);
+  }
+  25% {
+    opacity: 1;
+    transform: translate3d(6px, 2px, 0) scale(1.08) rotate(2deg);
+  }
+  70% {
+    opacity: 0.92;
+    transform: translate3d(10px, 8px, 0) scale(1.14) rotate(8deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(14px, 12px, 0) scale(1.04) rotate(10deg);
+  }
+}
+
+.animate-berserker-cleave {
+  animation: pixelBerserkerCleave 200ms cubic-bezier(0.16, 1, 0.3, 1) 240ms both;
+  will-change: transform, opacity;
+}
+
+@keyframes pixelBerserkerBoom {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  65% {
+    opacity: 0.95;
+    transform: scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.36);
+  }
+}
+
+.animate-berserker-boom {
+  animation: pixelBerserkerBoom 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}

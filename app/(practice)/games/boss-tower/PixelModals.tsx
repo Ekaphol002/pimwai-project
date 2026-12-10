@@ -12,6 +12,7 @@ import {
   getBossForFloor,
   getHeroClassConfig,
   getHeroPassiveStats,
+  getHeroUnlockCost,
   type EndlessBlessing,
   type HeroClassId,
   type MonsterSpriteId,
@@ -20,7 +21,7 @@ import {
 } from './bossData';
 
 /* ================= CRISP 12x12 PIXEL SKILL ICONS ================= */
-function PixelSkillIcon({ type }: { type: SkillKey | 'coin' | 'anvil' | 'skull' | 'bolt' | 'target' | 'sword' | 'replay' }) {
+function PixelSkillIcon({ type }: { type: SkillKey | 'coin' | 'anvil' | 'skull' | 'bolt' | 'target' | 'sword' | 'replay' | 'lock' | 'check' }) {
   return (
     <svg viewBox="0 0 12 12" shapeRendering="crispEdges" className="w-full h-full">
       {type === 'atk' && (
@@ -186,6 +187,54 @@ function PixelSkillIcon({ type }: { type: SkillKey | 'coin' | 'anvil' | 'skull' 
           <rect x="3" y="8" width="6" height="2" fill="#ffffff" />
           <rect x="8" y="1" width="2" height="4" fill="#fde047" />
           <rect x="7" y="2" width="1" height="2" fill="#fde047" />
+        </>
+      )}
+      {type === 'lock' && (
+        <>
+          {/* Silver Steel Shackle Arch */}
+          <rect x="4" y="0" width="4" height="1" fill="#0f172a" />
+          <rect x="3" y="1" width="1" height="4" fill="#0f172a" />
+          <rect x="8" y="1" width="1" height="4" fill="#0f172a" />
+          <rect x="4" y="1" width="4" height="1" fill="#e2e8f0" />
+          <rect x="4" y="2" width="1" height="3" fill="#cbd5e1" />
+          <rect x="7" y="2" width="1" height="3" fill="#94a3b8" />
+          <rect x="5" y="1" width="2" height="1" fill="#ffffff" />
+          {/* Dark Pixel Lock Body Outline */}
+          <rect x="2" y="4" width="8" height="1" fill="#0f172a" />
+          <rect x="1" y="5" width="10" height="6" fill="#0f172a" />
+          <rect x="2" y="11" width="8" height="1" fill="#0f172a" />
+          {/* Golden Amber Padlock Body */}
+          <rect x="2" y="5" width="8" height="6" fill="#f59e0b" />
+          <rect x="2" y="5" width="8" height="2" fill="#fbbf24" />
+          <rect x="2" y="5" width="2" height="5" fill="#fde047" />
+          <rect x="2" y="10" width="8" height="1" fill="#b45309" />
+          <rect x="9" y="6" width="1" height="4" fill="#d97706" />
+          {/* Crisp Keyhole */}
+          <rect x="5" y="6" width="2" height="2" fill="#1e293b" />
+          <rect x="5" y="8" width="2" height="2" fill="#0f172a" />
+        </>
+      )}
+      {type === 'check' && (
+        <>
+          {/* Crisp 12x12 16-bit RPG Checkmark with 1px Pixel Drop Shadow */}
+          <rect x="2" y="7" width="2" height="1" fill="#1e3a8a" />
+          <rect x="3" y="8" width="2" height="1" fill="#1e3a8a" />
+          <rect x="4" y="10" width="2" height="1" fill="#1e3a8a" />
+          <rect x="6" y="9" width="1" height="1" fill="#1e3a8a" />
+          <rect x="7" y="8" width="1" height="1" fill="#1e3a8a" />
+          <rect x="8" y="7" width="1" height="1" fill="#1e3a8a" />
+          <rect x="9" y="6" width="1" height="1" fill="#1e3a8a" />
+          <rect x="10" y="5" width="1" height="1" fill="#1e3a8a" />
+          <rect x="1" y="5" width="2" height="2" fill="#ffffff" />
+          <rect x="2" y="6" width="2" height="2" fill="#ffffff" />
+          <rect x="3" y="7" width="2" height="2" fill="#ffffff" />
+          <rect x="4" y="8" width="2" height="2" fill="#fde047" />
+          <rect x="5" y="7" width="2" height="2" fill="#ffffff" />
+          <rect x="6" y="6" width="2" height="2" fill="#ffffff" />
+          <rect x="7" y="5" width="2" height="2" fill="#ffffff" />
+          <rect x="8" y="4" width="2" height="2" fill="#ffffff" />
+          <rect x="9" y="3" width="2" height="2" fill="#fde047" />
+          <rect x="10" y="2" width="1" height="2" fill="#fef08a" />
         </>
       )}
     </svg>
@@ -835,7 +884,10 @@ export function PixelGameOverModal({
 /* ================= 3. HERO CLASS SELECT MODAL ================= */
 interface PixelHeroSelectModalProps {
   selectedHero: HeroClassId;
+  unlockedHeroes: HeroClassId[];
+  gold: number;
   onSelectHero: (id: HeroClassId) => void;
+  onUnlockHero: (id: HeroClassId) => void;
   onClose: () => void;
 }
 
@@ -857,7 +909,10 @@ function PixelStatPips({ label, value, color }: { label: string; value: number; 
 
 export function PixelHeroSelectModal({
   selectedHero,
+  unlockedHeroes,
+  gold,
   onSelectHero,
+  onUnlockHero,
   onClose
 }: PixelHeroSelectModalProps) {
   return (
@@ -870,12 +925,12 @@ export function PixelHeroSelectModal({
         role="dialog"
         aria-modal="true"
         aria-label="เลือกตัวละคร"
-        className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
+        className="relative max-h-[92vh] w-full max-w-5xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
       >
         {/* === PIXEL HERO TAVERN HEADER === */}
         <div className="relative overflow-hidden border-b-4 border-slate-900 px-5 py-4 sm:px-6 sm:py-5">
           <PixelShopBannerBg />
-          <div className="relative z-10 flex items-center justify-between gap-3">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="flex h-11 w-11 shrink-0 items-center justify-center border-2 border-slate-900 bg-sky-400 p-1 shadow-[2px_2px_0_#0f172a]">
                 <PixelKnight heroClass={selectedHero} isDashing={false} isHurt={false} sizeClass="w-9 h-9" disableIdle />
@@ -890,18 +945,26 @@ export function PixelHeroSelectModal({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="ปิดหน้าต่าง"
-              className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-slate-900 bg-slate-100 text-slate-800 shadow-[2px_2px_0_#0f172a] transition hover:bg-rose-500 hover:text-white active:translate-y-[1px] active:shadow-none cursor-pointer"
-            >
-              <X size={18} strokeWidth={3} />
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex items-center gap-1.5 border-2 border-slate-900 bg-amber-400 px-3 py-1.5 text-sm font-black text-amber-950 shadow-[2px_2px_0_#0f172a] tabular-nums">
+                <span className="h-4 w-4 shrink-0">
+                  <PixelSkillIcon type="coin" />
+                </span>
+                <span>{gold.toLocaleString()} G</span>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="ปิดหน้าต่าง"
+                className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-slate-900 bg-slate-100 text-slate-800 shadow-[2px_2px_0_#0f172a] transition hover:bg-rose-500 hover:text-white active:translate-y-[1px] active:shadow-none cursor-pointer"
+              >
+                <X size={18} strokeWidth={3} />
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* === 5 HERO CARDS === */}
+        {/* === HERO CARDS === */}
         <div
           className="p-4 sm:p-6"
           style={{
@@ -912,46 +975,58 @@ export function PixelHeroSelectModal({
         >
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
             {HERO_CLASSES.map((hero) => {
-              const isSelected = hero.id === selectedHero;
+              const unlockCost = getHeroUnlockCost(hero.id);
+              const isUnlocked = unlockCost <= 0 || unlockedHeroes.includes(hero.id);
+              const isSelected = isUnlocked && hero.id === selectedHero;
+              const canAfford = gold >= unlockCost;
 
-              return (
-                <button
-                  key={hero.id}
-                  type="button"
-                  onClick={() => onSelectHero(hero.id)}
-                  className={`group relative flex flex-col justify-between text-left border-2 p-3.5 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-blue-600 bg-blue-50/80 shadow-[4px_4px_0_#1d4ed8] -translate-y-0.5'
-                      : 'border-slate-800 bg-white shadow-[3px_3px_0_#cbd5e1] hover:-translate-y-0.5 hover:border-slate-900'
-                  }`}
-                >
+              const cardInner = (
+                <>
                   {/* Top Row: Portrait + Name + Badges */}
                   <div>
                     <div className="flex items-start gap-3">
-                      <div className="relative flex h-16 w-16 shrink-0 items-center justify-center border-2 border-slate-900 bg-gradient-to-b from-sky-300 via-sky-200 to-emerald-200 overflow-hidden shadow-[inset_0_-3px_0_rgba(15,23,42,0.18)]">
+                      <div
+                        className={`relative flex h-16 w-16 shrink-0 items-center justify-center border-2 border-slate-900 overflow-hidden shadow-[inset_0_-3px_0_rgba(15,23,42,0.18)] ${
+                          isUnlocked
+                            ? 'bg-gradient-to-b from-sky-300 via-sky-200 to-emerald-200'
+                            : 'bg-gradient-to-b from-slate-700 via-slate-600 to-slate-800'
+                        }`}
+                      >
                         <PixelKnight
                           heroClass={hero.id}
                           isDashing={false}
                           isHurt={false}
-                          sizeClass="w-14 h-14"
+                          sizeClass={`w-14 h-14 ${isUnlocked ? '' : 'opacity-85'}`}
                           disableIdle
                         />
+                        {!isUnlocked && (
+                          <span className="absolute bottom-0.5 right-0.5 flex h-5 w-5 items-center justify-center border border-slate-900 bg-slate-900/90 p-0.5 shadow-[1px_1px_0_#0f172a]">
+                            <PixelSkillIcon type="lock" />
+                          </span>
+                        )}
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-base font-black text-slate-900">{hero.name}</span>
-                          {isSelected && (
-                            <span className="border border-blue-700 bg-blue-600 px-1.5 py-0.5 text-[10px] font-black text-white">
+                          <span className="text-[15px] font-black text-slate-900 whitespace-nowrap">{hero.name}</span>
+                          {isSelected ? (
+                            <span className="shrink-0 whitespace-nowrap border border-blue-700 bg-blue-600 px-1.5 py-0.5 text-[10px] font-black text-white">
                               เลือกอยู่
                             </span>
-                          )}
+                          ) : !isUnlocked ? (
+                            <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1 border border-amber-700 bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-900">
+                              <span className="h-3 w-3 shrink-0">
+                                <PixelSkillIcon type="lock" />
+                              </span>
+                              <span>ล็อก</span>
+                            </span>
+                          ) : null}
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-1">
-                          <span className={`${hero.badgeBg} px-1.5 py-0.5 text-[10px] font-black text-white`}>
+                          <span className={`${hero.badgeBg} whitespace-nowrap px-1.5 py-0.5 text-[10px] font-black text-white`}>
                             {hero.roleTag}
                           </span>
-                          <span className="border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          <span className="whitespace-nowrap border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
                             {hero.wordLengthLabel}
                           </span>
                         </div>
@@ -963,7 +1038,7 @@ export function PixelHeroSelectModal({
                     </p>
                   </div>
 
-                  {/* Stat Pips + Trait Strip */}
+                  {/* Stat Pips + Trait Strip / Unlock Purchase */}
                   <div className="mt-3 pt-2.5 border-t border-slate-200 space-y-1.5">
                     <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                       <PixelStatPips label="โจมตี" value={hero.stats.atk} color="bg-rose-500" />
@@ -978,8 +1053,81 @@ export function PixelHeroSelectModal({
                     <div className="mt-2 border border-slate-200 bg-[#f7f4ec] px-2 py-1 text-[10px] font-extrabold text-slate-700">
                       {hero.trait}
                     </div>
+                    {!isUnlocked ? (
+                      <button
+                        type="button"
+                        disabled={!canAfford}
+                        onClick={() => onUnlockHero(hero.id)}
+                        className={`mt-2 w-full inline-flex items-center justify-center gap-1.5 border-2 px-3 py-1.5 text-xs font-black transition tabular-nums ${
+                          canAfford
+                            ? 'border-slate-900 bg-amber-400 text-amber-950 shadow-[0_3px_0_#92400e] hover:bg-amber-300 active:translate-y-[2px] active:shadow-none cursor-pointer'
+                            : 'border-slate-400 bg-slate-200 text-slate-600 cursor-not-allowed'
+                        }`}
+                      >
+                        {canAfford ? (
+                          <>
+                            <span className="h-3.5 w-3.5 shrink-0">
+                              <PixelSkillIcon type="coin" />
+                            </span>
+                            <span>ปลดล็อก • {unlockCost.toLocaleString()} G</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className="h-3.5 w-3.5 shrink-0">
+                              <PixelSkillIcon type="lock" />
+                            </span>
+                            <span>ปลดล็อก {unlockCost.toLocaleString()} G</span>
+                          </>
+                        )}
+                      </button>
+                    ) : (
+                      <div
+                        className={`mt-2 w-full inline-flex items-center justify-center gap-1.5 border-2 px-3 py-1.5 text-xs font-black ${
+                          isSelected
+                            ? 'border-blue-700 bg-blue-600 text-white'
+                            : 'border-slate-300 bg-slate-100 text-slate-700 group-hover:border-slate-800 group-hover:bg-slate-800 group-hover:text-white transition-colors'
+                        }`}
+                      >
+                        {isSelected ? (
+                          <>
+                            <span className="h-3.5 w-3.5 shrink-0">
+                              <PixelSkillIcon type="check" />
+                            </span>
+                            <span>กำลังเลือกตัวนี้</span>
+                          </>
+                        ) : (
+                          <span>เลือกเล่นตัวนี้</span>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </button>
+                </>
+              );
+
+              if (isUnlocked) {
+                return (
+                  <button
+                    key={hero.id}
+                    type="button"
+                    onClick={() => onSelectHero(hero.id)}
+                    className={`group relative flex flex-col justify-between text-left border-2 p-3.5 transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-blue-600 bg-blue-50/80 shadow-[4px_4px_0_#1d4ed8] -translate-y-0.5'
+                        : 'border-slate-800 bg-white shadow-[3px_3px_0_#cbd5e1] hover:-translate-y-0.5 hover:border-slate-900'
+                    }`}
+                  >
+                    {cardInner}
+                  </button>
+                );
+              }
+
+              return (
+                <div
+                  key={hero.id}
+                  className="relative flex flex-col justify-between text-left border-2 border-slate-700 bg-slate-50/90 p-3.5 shadow-[3px_3px_0_#cbd5e1]"
+                >
+                  {cardInner}
+                </div>
               );
             })}
           </div>
@@ -1202,12 +1350,23 @@ export function PixelLeaderboardModal({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t-4 border-slate-900 bg-[#efeadd] px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5 text-xs font-bold text-slate-700 tabular-nums">
             <div className="flex h-8 w-8 items-center justify-center border-2 border-slate-900 bg-sky-100">
-              <PixelKnight heroClass={localHeroClass} isDashing={false} isHurt={false} sizeClass="w-7 h-7" disableIdle />
+              <PixelKnight
+                heroClass={isLoggedIn && myEntry ? myEntry.heroClass : localHeroClass}
+                isDashing={false}
+                isHurt={false}
+                sizeClass="w-7 h-7"
+                disableIdle
+              />
             </div>
             {isLoggedIn && myEntry ? (
-              <span>
-                อันดับของคุณ: <strong className="text-blue-700 text-sm">#{myRank}</strong> • สูงสุด{' '}
-                <strong className="text-slate-900 text-sm">ชั้น {myEntry.bestFloor}</strong>
+              <span className="flex items-center gap-1.5 flex-wrap">
+                <span>
+                  อันดับของคุณ: <strong className="text-blue-700 text-sm">#{myRank}</strong> • สูงสุด{' '}
+                  <strong className="text-slate-900 text-sm">ชั้น {myEntry.bestFloor}</strong>
+                </span>
+                <span className={`${getHeroClassConfig(myEntry.heroClass).badgeBg} px-1.5 py-0.5 text-[10px] font-black text-white`}>
+                  {getHeroClassConfig(myEntry.heroClass).name}
+                </span>
               </span>
             ) : isLoggedIn ? (
               <span>
@@ -1455,7 +1614,7 @@ export function PixelStageWarpModal({
         role="dialog"
         aria-modal="true"
         aria-label="เลือกด่านเริ่มต้น (ข้ามด่าน)"
-        className="relative max-h-[92vh] w-full max-w-4xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
+        className="relative max-h-[92vh] w-full max-w-5xl overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden border-4 border-slate-900 bg-[#f7f4ec] shadow-[8px_8px_0_rgba(15,23,42,0.55)] animate-modal-pop"
       >
         <div className="relative overflow-hidden border-b-4 border-slate-900 px-5 py-4 sm:px-6">
           <PixelShopBannerBg />

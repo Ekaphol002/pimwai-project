@@ -39,8 +39,8 @@ async function ensureBossTowerLogTable() {
   logTableEnsured = true;
 }
 
-const VALID_ACTIONS = new Set(['run_end', 'upgrade_skill', 'change_hero']);
-const VALID_HEROES = new Set(['knight', 'swordsman', 'archer', 'mage', 'assassin']);
+const VALID_ACTIONS = new Set(['run_end', 'upgrade_skill', 'change_hero', 'unlock_hero']);
+const VALID_HEROES = new Set(['knight', 'swordsman', 'archer', 'mage', 'assassin', 'berserker', 'necromancer']);
 
 export async function POST(request: Request) {
   try {

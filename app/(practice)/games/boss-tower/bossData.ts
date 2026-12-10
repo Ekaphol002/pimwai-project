@@ -1,7 +1,7 @@
 import { MONKEYTYPE_THAI_WORDS } from '@/lib/thaiWords';
 import { MONKEYTYPE_ENGLISH_WORDS } from '@/lib/englishWords';
 
-export type HeroClassId = 'knight' | 'swordsman' | 'archer' | 'mage' | 'assassin';
+export type HeroClassId = 'knight' | 'swordsman' | 'archer' | 'mage' | 'assassin' | 'berserker' | 'necromancer';
 
 export type WordLengthMode = 'short' | 'fast' | 'normal' | 'long';
 
@@ -26,6 +26,7 @@ export interface HeroClassConfig {
   goldenChance: number;
   stunPushback: number;
   isRanged: boolean;
+  unlockCost?: number;
   stats: {
     atk: number; // 1..5
     hp: number; // 1..5
@@ -45,8 +46,8 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     badgeBg: 'bg-blue-600',
     summary: 'เลือดเยอะ มีโล่ติดตัว สะท้อนดาเมจบอสและซ่อมเกราะอัตโนมัติได้',
     trait: 'HP +2 • โล่เริ่มต้น +1 • คำความยาวกลาง',
-    passiveName: 'โล่สะท้อน & ซ่อมเกราะ',
-    passiveDesc: 'กันบอสตีได้จะสะท้อนดาเมจ 20% เลือดบอส (12% บอสใหญ่) + ฟื้นโล่ +1 ทุก 3 ชั้น',
+    passiveName: 'ดาบแสงศักดิ์สิทธิ์ & โล่สะท้อน',
+    passiveDesc: 'ทุกคำที่ 5 ฟาดดาบแสงลงทัณฑ์แรง x2.1 (+6% เลือดบอส) ผลักเกจ 30% และฟื้นโล่ +1 + กันบอสตีสะท้อนดาเมจ 20% เลือดบอส!',
     wordLengthLabel: 'คำกลาง',
     wordLengthMode: 'normal',
     hpBonus: 2,
@@ -68,8 +69,8 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     badgeBg: 'bg-rose-600',
     summary: 'ซามูไรดาบคาตานะฟันหนักสุดในทุกสาย มีท่าอิไอฟันเบิ้ลและประหารบอสเลือดน้อย',
     trait: 'ดาเมจ x1.48 • คริ +5% • คำยาว',
-    passiveName: 'อิไอฟันเบิ้ล & ประหาร',
-    passiveDesc: 'ทุกคำที่ 4 ฟันอิไอเบิ้ลแรง x2.4 + ถ้าฟันแล้วบอสเหลือเลือดต่ำกว่า 20% ประหารตายทันที!',
+    passiveName: 'อิไอฟันเบิ้ล • เลือดไหล & ประหาร',
+    passiveDesc: 'ทุกคำที่ 4 ปล่อยคลื่นดาบคู่แรง x2.4 (+8% เลือดบอส) ทะลุข้ามชั้น + ฟันติดเลือดไหลต่อเนื่อง + ประหารทันทีเมื่อเลือดต่ำกว่า 20%!',
     wordLengthLabel: 'คำยาว',
     wordLengthMode: 'long',
     hpBonus: 0,
@@ -92,7 +93,7 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     summary: 'คำสั้นพิมพ์รัวไวมาก ยิงลูกธนูแฝดซ้ำ 2 ดอก ปั่นคอมโบเจาะเกราะได้ไวสุด',
     trait: 'คำสั้นพิเศษ • ดาเมจ x0.74 • คริ +8%',
     passiveName: 'ศรแฝด & เจาะเกราะ',
-    passiveDesc: 'โอกาส 30% (100% ทุกคำที่ 5) ยิงซ้ำฟรี +85% และคอมโบ +2 • คอมโบ 15x+ เจาะเกราะ +3% HP',
+    passiveDesc: 'โอกาส 30% (100% ทุกคำที่ 5) ยิงซ้ำฟรี +85% และคอมโบ +2 • คอมโบ 15x+ เจาะเกราะ +4% HP',
     wordLengthLabel: 'คำสั้น',
     wordLengthMode: 'short',
     hpBonus: -1,
@@ -137,8 +138,8 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     badgeBg: 'bg-cyan-600',
     summary: 'สายคริติคอลสุดเดือด พิมพ์คล่องคำสั้น-กลาง ระเบิดดาเมจคริแรง แต่ตัวบาง',
     trait: 'คริ +22% • ดาเมจคริ +0.45x • HP -1',
-    passiveName: 'เงาสังหารคริติคอล',
-    passiveDesc: 'โอกาสคริและแรงคริสูงสุดในเกม พร้อมฟาร์มเงินดรอปไวพิเศษ',
+    passiveName: 'มีดคุไน 3 เล่ม & ปล้นทอง',
+    passiveDesc: 'ทุกคำที่ 4 ปามีดสั้นคุไน 3 เล่มการันตีคริแรง x1.9 (+7% เลือดบอส) พร้อมปล้นทองทันที + โบนัสแรงคริและทองปล้นสูงสุดในเกม!',
     wordLengthLabel: 'สั้น-กลาง',
     wordLengthMode: 'fast',
     hpBonus: -1,
@@ -150,8 +151,80 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     stunPushback: 32,
     isRanged: false,
     stats: { atk: 3, hp: 2, speed: 4, crit: 5, stun: 2 }
+  },
+  {
+    id: 'berserker',
+    name: 'เบอร์เซิร์กเกอร์',
+    englishName: 'Berserker',
+    roleTag: 'คลั่งเลือด • ดูดเลือด',
+    accentColor: '#ea580c',
+    badgeBg: 'bg-orange-600',
+    summary: 'นักรบขวานคลั่ง ยิ่งหัวใจเหลือน้อยยิ่งฟันแรง ท่าขวานกระแทกฟื้นหัวใจได้!',
+    trait: 'ดาเมจ x1.32 • HP +1 • คริ +6%',
+    passiveName: 'คลั่งโลหิต & ขวานดูดเลือด',
+    passiveDesc: 'หัวใจหายยิ่งตีแรง (+18%/ดวง) • ทุกคำที่ 4 ฟาดขวานคลั่งแรง x2.1 (+7% เลือดบอส) และดูดเลือดฟื้นหัวใจ!',
+    wordLengthLabel: 'คำกลาง',
+    wordLengthMode: 'normal',
+    hpBonus: 1,
+    shieldBonus: 0,
+    dmgMul: 1.32,
+    critChanceBonus: 0.06,
+    critDmgBonus: 0.2,
+    goldenChance: 0.16,
+    stunPushback: 34,
+    isRanged: false,
+    unlockCost: 25_000_000,
+    stats: { atk: 5, hp: 4, speed: 3, crit: 3, stun: 2 }
+  },
+  {
+    id: 'necromancer',
+    name: 'เนโครแมนเซอร์',
+    englishName: 'Necromancer',
+    roleTag: 'อัญเชิญ • วิญญาณ',
+    accentColor: '#16a34a',
+    badgeBg: 'bg-emerald-700',
+    summary: 'แม่มดแห่งความมืด ฆ่ามอนสเตอร์แล้วปลุกวิญญาณอัศวินมายืนข้างตัว (สูงสุด 3 ตน) พุ่งตีแยกคูลดาวน์และรับดาเมจแทน!',
+    trait: 'อัญเชิญเมื่อฆ่ามอน (สูงสุด 3 ตน) • แทงค์แทนตัวละคร • ระยะไกล',
+    passiveName: 'กองทัพอัศวินเงาพิทักษ์',
+    passiveDesc: 'ฆ่ามอนได้จะปลุกอัศวินเงามายืนข้างตัว (สูงสุด 3 ตน) พุ่งฟันบอสแยกคูลดาวน์และรับดาเมจแทนแม่มด!',
+    wordLengthLabel: 'คำกลาง',
+    wordLengthMode: 'normal',
+    hpBonus: -1,
+    shieldBonus: 0,
+    dmgMul: 1.02,
+    critChanceBonus: 0.04,
+    critDmgBonus: 0.05,
+    goldenChance: 0.22,
+    stunPushback: 38,
+    isRanged: true,
+    unlockCost: 50_000_000,
+    stats: { atk: 4, hp: 2, speed: 3, crit: 2, stun: 4 }
   }
 ];
+
+export const DEFAULT_UNLOCKED_HEROES: HeroClassId[] = [
+  'knight',
+  'swordsman',
+  'archer',
+  'mage',
+  'assassin'
+];
+
+export function getHeroUnlockCost(id: HeroClassId): number {
+  return getHeroClassConfig(id).unlockCost ?? 0;
+}
+
+export function sanitizeUnlockedHeroes(raw: unknown): HeroClassId[] {
+  const set = new Set<HeroClassId>(DEFAULT_UNLOCKED_HEROES);
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (item === 'berserker' || item === 'necromancer') {
+        set.add(item);
+      }
+    }
+  }
+  return Array.from(set);
+}
 
 export function getHeroClassConfig(id: HeroClassId): HeroClassConfig {
   return HERO_CLASSES.find((h) => h.id === id) ?? HERO_CLASSES[0];
@@ -773,31 +846,51 @@ export function getHeroPassiveStats(heroClass: HeroClassId, passiveLevel: number
   const knightReflectNormal = 0.2 + lv * 0.04; // 20% -> 40%
   const knightReflectBoss = 0.12 + lv * 0.025; // 12% -> 24.5%
   const knightShieldEveryFloors = lv >= 3 ? 2 : 3;
+  const knightSmiteMul = 2.1 + lv * 0.15; // 2.1x -> 2.85x
+  const knightSmiteHpPct = 0.06 + lv * 0.01; // +6% -> +11% Boss Max HP
   // Samurai (swordsman)
   const samuraiDoubleMul = 2.4 + lv * 0.22; // 2.4x -> 3.5x
+  const samuraiMaxHpPct = 0.08 + lv * 0.01; // +8% -> +13% Boss Max HP
+  const samuraiBleedHpPct = 0.015 + lv * 0.004; // 1.5% -> 3.5% Boss Max HP bleed/s
   const samuraiExecutePct = 0.2 + lv * 0.02; // 20% -> 30%
   // Archer
   const archerTwinChance = 0.3 + lv * 0.08; // 30% -> 70%
   const archerTwinDmgMul = 0.85 + lv * 0.07; // 85% -> 120%
-  const archerPiercePct = 0.03 + lv * 0.006; // 3% -> 6%
+  const archerPiercePct = 0.04 + lv * 0.006; // 4% -> 7%
   // Mage
   const mageMeteorMul = 2.6 + lv * 0.25; // 2.6x -> 3.85x
   const mageBurnRatio = 0.3 + lv * 0.06; // 30% -> 60%
   // Assassin
   const assassinCritBonus = 0.25 + lv * 0.15; // +0.25x -> +1.00x
   const assassinKillGoldBonus = 0.1 + lv * 0.08; // +10% -> +50%
+  const assassinShadowMul = 1.9 + lv * 0.15; // 1.9x -> 2.65x
+  const assassinShadowHpPct = 0.07 + lv * 0.01; // +7% -> +12% Boss Max HP
+  // Berserker
+  const berserkerRagePerMissingHp = 0.18 + lv * 0.03; // +18% -> +33% dmg per missing heart
+  const berserkerSlamMul = 2.1 + lv * 0.16; // 2.1x -> 2.9x
+  const berserkerSlamHpPct = 0.07 + lv * 0.01; // +7% -> +12% Boss Max HP
+  const berserkerHealChance = 0.4 + lv * 0.08; // 40% -> 80% chance to lifesteal +1 heart on Rage Slam
+  // Necromancer
+  const necroMaxMinions = 3;
+  const necroMinionMaxHp = 2 + Math.floor(lv / 2); // 2 -> 4 hits each minion can tank for Necromancer!
+  const necroMinionHpPct = 0.008 + lv * 0.002; // 0.8% -> 1.8% Monster Max HP per minion strike (0.5x on Stage Bosses)
+  const necroMinionBaseMul = 0.65 + lv * 0.12; // 65% -> 125% of hero atk per minion strike
 
   let desc = '';
   if (heroClass === 'knight') {
-    desc = `กันบอสตีได้สะท้อนดาเมจ ${Math.round(knightReflectNormal * 100)}% เลือดมอน (${(knightReflectBoss * 100).toFixed(1).replace(/\.0$/, '')}% บอสใหญ่) + ฟื้นโล่ +1 ทุก ${knightShieldEveryFloors} ชั้น`;
+    desc = `ทุกคำที่ 5 ฟาดดาบแสงแรง x${knightSmiteMul.toFixed(2).replace(/0$/, '')} (+${Math.round(knightSmiteHpPct * 100)}% เลือดบอส) ผลักเกจ 30% และฟื้นโล่ +1 • กันตีสะท้อน ${Math.round(knightReflectNormal * 100)}% (${(knightReflectBoss * 100).toFixed(1).replace(/\.0$/, '')}% บอสใหญ่)`;
   } else if (heroClass === 'swordsman') {
-    desc = `ทุกคำที่ 4 ปล่อยคลื่นดาบคู่แรง x${samuraiDoubleMul.toFixed(2).replace(/0$/, '')} + ถ้าฟันแล้วบอสเหลือเลือดต่ำกว่า ${Math.round(samuraiExecutePct * 100)}% ประหารทันที!`;
+    desc = `ทุกคำที่ 4 ปล่อยคลื่นดาบคู่แรง x${samuraiDoubleMul.toFixed(2).replace(/0$/, '')} (+${Math.round(samuraiMaxHpPct * 100)}% เลือดบอส) ทะลุข้ามชั้น • เลือดไหล ${(samuraiBleedHpPct * 100).toFixed(1).replace(/\.0$/, '')}%/วิ • ประหาร <${Math.round(samuraiExecutePct * 100)}%`;
   } else if (heroClass === 'archer') {
     desc = `โอกาส ${Math.round(archerTwinChance * 100)}% (100% ทุกคำที่ 5) ยิงศรแฝดแรง +${Math.round(archerTwinDmgMul * 100)}% และคอมโบ +2 • คอมโบ 15x+ เจาะเกราะ +${(archerPiercePct * 100).toFixed(1).replace(/\.0$/, '')}% HP`;
   } else if (heroClass === 'mage') {
     desc = `คำทองเรียกอุกกาบาตแรง x${mageMeteorMul.toFixed(2).replace(/0$/, '')} สตั้น 1.8 วิ + เผาไหม้ ${Math.round(mageBurnRatio * 100)}% ดาเมจ/วิ นาน 4 วิ`;
+  } else if (heroClass === 'berserker') {
+    desc = `หัวใจหายตีแรงขึ้น +${Math.round(berserkerRagePerMissingHp * 100)}%/ดวง • ทุกคำที่ 4 ฟาดขวานคลั่ง x${berserkerSlamMul.toFixed(2).replace(/0$/, '')} (+${Math.round(berserkerSlamHpPct * 100)}% เลือดบอส) + โอกาส ${Math.round(berserkerHealChance * 100)}% ดูดเลือด +1 หัวใจ`;
+  } else if (heroClass === 'necromancer') {
+    desc = `ฆ่ามอนได้จะปลุกอัศวินเงา (สูงสุด ${necroMaxMinions} ตน • เลือด ${necroMinionMaxHp} ดวง/ตน) ยืนข้างตัว พุ่งฟันบอสแยกคูลดาวน์ (+${(necroMinionHpPct * 100).toFixed(1).replace(/\.0$/, '')}% เลือดมอน) และรับดาเมจแทนแม่มด!`;
   } else {
-    desc = `ติดคริติคอลแรงขึ้นอีก +${assassinCritBonus.toFixed(2)}x + ปราบมอนรับโบนัสทองปล้นอีก +${Math.round(assassinKillGoldBonus * 100)}%`;
+    desc = `ทุกคำที่ 4 ปามีดคุไน 3 เล่มการันตีคริ x${assassinShadowMul.toFixed(2).replace(/0$/, '')} (+${Math.round(assassinShadowHpPct * 100)}% เลือดบอส) และปล้นทองทันที • แรงคริ +${assassinCritBonus.toFixed(2)}x • ทองปราบมอน +${Math.round(assassinKillGoldBonus * 100)}%`;
   }
 
   return {
@@ -805,7 +898,11 @@ export function getHeroPassiveStats(heroClass: HeroClassId, passiveLevel: number
     knightReflectNormal,
     knightReflectBoss,
     knightShieldEveryFloors,
+    knightSmiteMul,
+    knightSmiteHpPct,
     samuraiDoubleMul,
+    samuraiMaxHpPct,
+    samuraiBleedHpPct,
     samuraiExecutePct,
     archerTwinChance,
     archerTwinDmgMul,
@@ -814,6 +911,16 @@ export function getHeroPassiveStats(heroClass: HeroClassId, passiveLevel: number
     mageBurnRatio,
     assassinCritBonus,
     assassinKillGoldBonus,
+    assassinShadowMul,
+    assassinShadowHpPct,
+    berserkerRagePerMissingHp,
+    berserkerSlamMul,
+    berserkerSlamHpPct,
+    berserkerHealChance,
+    necroMaxMinions,
+    necroMinionMaxHp,
+    necroMinionHpPct,
+    necroMinionBaseMul,
     desc
   };
 }
@@ -826,7 +933,9 @@ export function createDefaultSkillsByHero(): SkillsByHero {
     swordsman: { ...DEFAULT_SKILLS },
     archer: { ...DEFAULT_SKILLS },
     mage: { ...DEFAULT_SKILLS },
-    assassin: { ...DEFAULT_SKILLS }
+    assassin: { ...DEFAULT_SKILLS },
+    berserker: { ...DEFAULT_SKILLS },
+    necromancer: { ...DEFAULT_SKILLS }
   };
 }
 
@@ -908,6 +1017,26 @@ export const HERO_SKILL_TREES: Record<HeroClassId, HeroSkillMeta[]> = {
     { key: 'greed', name: 'โจรปล้นคลัง', maxLevel: 15, greedPerLv: 0.25, iconBg: 'bg-emerald-500', pipColor: 'bg-emerald-500', formatDesc: (c) => `เงินดรอป +25%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` },
     { key: 'startShield', name: 'ร่างแยกเงา', maxLevel: 4, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `ร่างแยกกันตี ${c.totalStartShields} ครั้ง` },
     { key: 'maxHp', name: 'กายาว่องไว', maxLevel: 4, iconBg: 'bg-red-500', pipColor: 'bg-red-500', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` }
+  ],
+  berserker: [
+    { key: 'atk', name: 'ขวานเพลิงคลั่ง', maxLevel: null, atkPerLv: 0.21, iconBg: 'bg-orange-600', pipColor: 'bg-orange-600', formatDesc: (c) => `ดาเมจขวาน +21%/เวล (ตอนนี้ x${c.atkMul.toFixed(2)})` },
+    { key: 'maxHp', name: 'โลหิตยักษ์', maxLevel: 7, iconBg: 'bg-red-600', pipColor: 'bg-red-600', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` },
+    { key: 'crit', name: 'โทสะระเบิด', maxLevel: 9, critChancePerLv: 0.06, critDmgPerLv: 0.18, iconBg: 'bg-amber-500', pipColor: 'bg-amber-400', formatDesc: (c) => `คริ ${Math.round(c.critChance * 100)}% • แรง x${c.critDmgMul.toFixed(2)}` },
+    { key: 'comboMaster', name: 'บ้าคลั่งไม่หยุด', maxLevel: 9, comboPerLv: 0.18, comboCapPerLv: 0.24, iconBg: 'bg-rose-600', pipColor: 'bg-rose-500', formatDesc: (c) => `คอมโบแรง +18%/เวล (สูงสุด x${c.comboMaxMul.toFixed(1)})` },
+    { key: 'stunPower', name: 'คำรามสะเทือน', maxLevel: 6, goldenPerLv: 0.03, stunPushPerLv: 5, iconBg: 'bg-violet-600', pipColor: 'bg-violet-500', formatDesc: (c) => `คำทอง ${Math.round(c.goldenChance * 100)}% • ผลักเกจ ${c.stunPushbackPct}%` },
+    { key: 'slow', name: 'แรงข่มขวัญ', maxLevel: 7, slowPerLv: 0.08, iconBg: 'bg-sky-500', pipColor: 'bg-sky-500', formatDesc: () => 'บอสชาร์จช้าลง +8% ต่อเลเวล' },
+    { key: 'greed', name: 'ชิงทรัพย์ศึก', maxLevel: 15, greedPerLv: 0.2, iconBg: 'bg-emerald-500', pipColor: 'bg-emerald-500', formatDesc: (c) => `เงินดรอป +20%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` },
+    { key: 'startShield', name: 'เกราะหนังอสูร', maxLevel: 4, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `เกราะกันตีเริ่มต้น ${c.totalStartShields} ครั้ง` }
+  ],
+  necromancer: [
+    { key: 'atk', name: 'ศาสตร์มรณะ', maxLevel: null, atkPerLv: 0.19, iconBg: 'bg-emerald-700', pipColor: 'bg-emerald-600', formatDesc: (c) => `พลังวิญญาณ +19%/เวล (ตอนนี้ x${c.atkMul.toFixed(2)})` },
+    { key: 'stunPower', name: 'พันธนาการวิญญาณ', maxLevel: 8, goldenPerLv: 0.04, stunPushPerLv: 6, iconBg: 'bg-violet-600', pipColor: 'bg-violet-500', formatDesc: (c) => `คำทอง ${Math.round(c.goldenChance * 100)}% • ผลักเกจ ${c.stunPushbackPct}%` },
+    { key: 'slow', name: 'หมอกความตาย', maxLevel: 9, slowPerLv: 0.1, iconBg: 'bg-sky-500', pipColor: 'bg-sky-500', formatDesc: () => 'บอสชาร์จช้าลง +10% ต่อเลเวล' },
+    { key: 'comboMaster', name: 'พิธีกรรมต่อเนื่อง', maxLevel: 8, comboPerLv: 0.17, comboCapPerLv: 0.22, iconBg: 'bg-orange-500', pipColor: 'bg-orange-500', formatDesc: (c) => `คอมโบแรง +17%/เวล (สูงสุด x${c.comboMaxMul.toFixed(1)})` },
+    { key: 'crit', name: 'คำสาปปลิดชีพ', maxLevel: 8, critChancePerLv: 0.06, critDmgPerLv: 0.16, iconBg: 'bg-amber-500', pipColor: 'bg-amber-400', formatDesc: (c) => `คริ ${Math.round(c.critChance * 100)}% • x${c.critDmgMul.toFixed(2)}` },
+    { key: 'greed', name: 'เก็บเกี่ยววิญญาณ', maxLevel: 15, greedPerLv: 0.22, iconBg: 'bg-teal-600', pipColor: 'bg-teal-500', formatDesc: (c) => `เงินดรอป +22%/เวล (ตอนนี้ x${c.goldMul.toFixed(1)})` },
+    { key: 'startShield', name: 'เกราะกระดูก', maxLevel: 5, iconBg: 'bg-indigo-500', pipColor: 'bg-indigo-500', formatDesc: (c) => `เกราะกระดูกเริ่มต้น ${c.totalStartShields} ครั้ง` },
+    { key: 'maxHp', name: 'ภาชนะวิญญาณ', maxLevel: 4, iconBg: 'bg-red-500', pipColor: 'bg-red-500', formatDesc: (c) => `หัวใจเริ่มต้น +1/เวล (ตอนนี้ ${c.playerMaxHp} ดวง)` }
   ]
 };
 
@@ -931,23 +1060,23 @@ export function getSkillUpgradeCost(key: SkillKey, level: number): number {
   const lv = Math.max(0, Math.floor(level));
   switch (key) {
     case 'atk':
-      return Math.round(50 + lv * 45 + Math.pow(lv, 2.25) * 8);
+      return Math.round(60 + lv * 60 + Math.pow(lv, 2.75) * 14);
     case 'crit':
-      return Math.round(80 * Math.pow(1.65, lv));
+      return Math.round(90 * Math.pow(1.68, lv));
     case 'slow':
-      return Math.round(90 * Math.pow(1.75, lv));
+      return Math.round(100 * Math.pow(1.72, lv));
     case 'greed':
-      return Math.round(100 * Math.pow(1.55, lv));
+      return Math.round(120 * Math.pow(1.62, lv));
     case 'startShield':
-      return Math.round(150 * Math.pow(2.2, lv));
+      return Math.round(180 * Math.pow(2.15, lv));
     case 'maxHp':
-      return Math.round(120 * Math.pow(1.95, lv));
+      return Math.round(140 * Math.pow(1.9, lv));
     case 'comboMaster':
-      return Math.round(110 * Math.pow(1.7, lv));
+      return Math.round(120 * Math.pow(1.72, lv));
     case 'stunPower':
-      return Math.round(130 * Math.pow(1.85, lv));
+      return Math.round(140 * Math.pow(1.8, lv));
     case 'passive':
-      return Math.round(1200 * Math.pow(2.15, lv));
+      return Math.round(2000 * Math.pow(2.35, lv));
   }
 }
 
