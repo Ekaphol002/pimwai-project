@@ -15,7 +15,9 @@ import {
   Users,
   HelpCircle,
   Compass,
-  Sparkles
+  Sparkles,
+  Moon,
+  Sun
 } from 'lucide-react';
 import Navbar from '@/components/Navbar/Navbar';
 import { soundManager } from '@/lib/soundEffects';
@@ -103,6 +105,7 @@ interface SavedMetaData {
 const STORAGE_META_KEY = 'pimwai_boss_tower_guest_v3';
 const LEGACY_STORAGE_META_KEY = 'pimwai_boss_tower_meta_v2';
 const STORAGE_TUTORIAL_KEY = 'pimwai_boss_tower_tutorial_seen_v1';
+const STORAGE_DARK_MODE_KEY = 'pimwai_boss_tower_dark_mode_v1';
 const WORDS_PER_ROW = 6;
 
 function toStandardDisplayOrder(text: string): string {
@@ -113,7 +116,8 @@ function renderThaiWordWithColors(
   word: string,
   currentTypedLen: number,
   currentBuffer: string,
-  isGolden: boolean
+  isGolden: boolean,
+  isDarkMode: boolean = false
 ) {
   const characters = word.split('');
   const clusters: {
@@ -156,9 +160,25 @@ function renderThaiWordWithColors(
     const isTyped = index < currentTypedLen;
     const isCharCorrect = isTyped && currentBuffer[index] === char;
     if (isTyped) {
-      return isCharCorrect ? (isGolden ? 'text-amber-500' : 'text-gray-800') : 'text-red-500';
+      return isCharCorrect
+        ? isGolden
+          ? isDarkMode
+            ? 'text-amber-400'
+            : 'text-amber-500'
+          : isDarkMode
+            ? 'text-slate-100'
+            : 'text-gray-800'
+        : isDarkMode
+          ? 'text-rose-400'
+          : 'text-red-500';
     }
-    return isGolden ? 'text-amber-300' : 'text-gray-300';
+    return isGolden
+      ? isDarkMode
+        ? 'text-amber-300/75'
+        : 'text-amber-300'
+      : isDarkMode
+        ? 'text-slate-500'
+        : 'text-gray-300';
   };
 
   return clusters.map((cluster, clIdx) => {
@@ -279,6 +299,7 @@ export default function BossTowerGamePage() {
   const [language, setLanguage] = useState<'thai' | 'english'>('thai');
   const [difficulty, setDifficulty] = useState<'normal' | 'hard'>('normal');
   const [sfxEnabled, setSfxEnabled] = useState<boolean>(true);
+  const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
 
   // Permanent Meta-Progression (persisted in localStorage, NEVER lost on restart/reload!)
   const [isMetaLoaded, setIsMetaLoaded] = useState<boolean>(false);
@@ -543,6 +564,9 @@ export default function BossTowerGamePage() {
       }
       if (!localStorage.getItem(STORAGE_TUTORIAL_KEY)) {
         setIsTutorialOpen(true);
+      }
+      if (localStorage.getItem(STORAGE_DARK_MODE_KEY) === '1') {
+        setIsDarkMode(true);
       }
     } catch {
       // ignore
@@ -2158,6 +2182,18 @@ export default function BossTowerGamePage() {
     };
   }, [phase, isShopOpen, isHeroModalOpen, isLeaderboardOpen, isTutorialOpen, isWarpModalOpen, pendingBlessingOptions, handlePickEndlessBlessing, closeTutorial, language, currentRow, activeWordIdx, inputBuffer, sfxEnabled, resetRun, submitCurrentWord, logBossTowerEvent, floor, liveWpm, totalChars, correctChars, wordsCleared, bossesDefeated]);
 
+  const toggleDarkMode = useCallback(() => {
+    setIsDarkMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_DARK_MODE_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
   const accuracy = totalChars > 0 ? Math.round((correctChars / totalChars) * 100) : 100;
   const bossHpPct = bossMaxHp > 0 ? Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100)) : 0;
   const canOpenShop = phase !== 'playing';
@@ -2167,7 +2203,11 @@ export default function BossTowerGamePage() {
   const groundStyle = getGroundStyleForTier(biomeTier);
 
   return (
-    <div className="min-h-screen bg-[#f0f4f8] text-slate-800 flex flex-col items-center select-none">
+    <div
+      className={`min-h-screen flex flex-col items-center select-none transition-colors duration-200 ${
+        isDarkMode ? 'bg-[#0b1120] text-slate-100' : 'bg-[#f0f4f8] text-slate-800'
+      }`}
+    >
       <input ref={mobileInputRef} type="text" className="fixed opacity-0 pointer-events-none -z-10" aria-hidden="true" />
 
       <div className="w-full max-w-screen-2xl flex flex-col flex-1">
@@ -2182,21 +2222,31 @@ export default function BossTowerGamePage() {
           {/* === PAGE HEADER (matching Speed Test style) === */}
           <div className="space-y-6">
             <div>
-              <h1 className="text-4xl font-extrabold text-gray-700 tracking-tight">หอคอยปราบบอส</h1>
-              <p className="text-gray-500 text-base font-medium">
+              <h1 className={`text-4xl font-extrabold tracking-tight ${isDarkMode ? 'text-slate-100' : 'text-gray-700'}`}>
+                หอคอยปราบบอส
+              </h1>
+              <p className={`text-base font-medium ${isDarkMode ? 'text-slate-400' : 'text-gray-500'}`}>
                 พิมพ์คำเพื่อโจมตีมอนสเตอร์ ไต่หอคอย และอัปเกรดสกิลให้แกร่งขึ้น
               </p>
             </div>
-            <hr className="border-gray-600" />
+            <hr className={isDarkMode ? 'border-slate-700' : 'border-gray-600'} />
           </div>
 
           {/* === UNIFIED GAME CARD (ARENA + TYPING DECK) === */}
-          <div className="w-full border border-slate-200 bg-white overflow-hidden flex flex-col">
+          <div
+            className={`w-full border overflow-hidden flex flex-col transition-colors duration-200 ${
+              isDarkMode ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-white'
+            }`}
+          >
             {/* === BRIGHT DAYLIGHT BATTLE ARENA === */}
           <section
             aria-label="สนามต่อสู้"
             className="relative w-full h-64 sm:h-76 flex flex-col justify-end bg-gradient-to-b from-[#3b82f6] via-[#60a5fa] to-[#7dd3fc] overflow-hidden"
           >
+          {/* Night Atmosphere Tint in Game Dark Mode */}
+          {isDarkMode && (
+            <div className="pointer-events-none absolute inset-0 z-[1] bg-slate-950/38" aria-hidden="true" />
+          )}
           {/* Screen-shake & Red Damage Vignette Wrapper */}
           {hurtFlashKey > 0 && (
             <div
@@ -3260,10 +3310,18 @@ export default function BossTowerGamePage() {
           {/* === CLEAN TYPING DECK === */}
           <section
             aria-label="พื้นที่พิมพ์คำ"
-            className="bg-white px-5 py-6 sm:px-8 sm:py-8 flex flex-col items-center gap-5"
+            className={`px-5 py-6 sm:px-8 sm:py-8 flex flex-col items-center gap-5 transition-colors duration-200 ${
+              isDarkMode ? 'bg-slate-900' : 'bg-white'
+            }`}
           >
           {botWarningReason && (
-            <div className="w-full px-4 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-bold flex items-center justify-between gap-3">
+            <div
+              className={`w-full px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-bold flex items-center justify-between gap-3 ${
+                isDarkMode
+                  ? 'bg-rose-950/60 border-rose-800 text-rose-200'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              }`}
+            >
               <span>🛡️ ตรวจพบการใช้สคริปต์พิมพ์อัตโนมัติ (Auto-Typer) — หยุดนับคะแนนและไม่บันทึกอันดับ/EXP รอบนี้</span>
               <button
                 type="button"
@@ -3286,18 +3344,22 @@ export default function BossTowerGamePage() {
                     key={idx}
                     className={`h-2 rounded-full transition-all duration-200 ${
                       isNow
-                        ? 'w-7 bg-blue-600'
+                        ? isDarkMode
+                          ? 'w-7 bg-sky-400'
+                          : 'w-7 bg-blue-600'
                         : isDone
                           ? st === 'correct'
                             ? 'w-2 bg-emerald-500'
                             : 'w-2 bg-rose-500'
-                          : 'w-2 bg-slate-200'
+                          : isDarkMode
+                            ? 'w-2 bg-slate-700'
+                            : 'w-2 bg-slate-200'
                     }`}
                   />
                 );
               })}
             </div>
-            <span className="text-xs font-bold text-slate-400 tabular-nums">
+            <span className={`text-xs font-bold tabular-nums ${isDarkMode ? 'text-slate-400' : 'text-slate-400'}`}>
               {Math.min(activeWordIdx + 1, currentRow.length)} / {currentRow.length} คำ
             </span>
           </div>
@@ -3326,9 +3388,15 @@ export default function BossTowerGamePage() {
                       className={`inline-block align-baseline whitespace-nowrap ${
                         isOk
                           ? item.isGolden
-                            ? 'text-amber-500'
-                            : 'text-gray-800'
-                          : 'text-red-500 underline decoration-red-500 underline-offset-4 decoration-2'
+                            ? isDarkMode
+                              ? 'text-amber-400'
+                              : 'text-amber-500'
+                            : isDarkMode
+                              ? 'text-slate-100'
+                              : 'text-gray-800'
+                          : isDarkMode
+                            ? 'text-rose-400 underline decoration-rose-400 underline-offset-4 decoration-2'
+                            : 'text-red-500 underline decoration-red-500 underline-offset-4 decoration-2'
                       }`}
                     >
                       {toStandardDisplayOrder(targetWord)}
@@ -3349,7 +3417,9 @@ export default function BossTowerGamePage() {
               {phase !== 'gameover' && currentRow.length > 0 && (
                 <div
                   ref={caretElementRef}
-                  className={`absolute left-0 top-0 w-[2.5px] bg-blue-600 rounded-full pointer-events-none z-30 transform-gpu ${
+                  className={`absolute left-0 top-0 w-[2.5px] rounded-full pointer-events-none z-30 transform-gpu ${
+                    isDarkMode ? 'bg-sky-400' : 'bg-blue-600'
+                  } ${
                     isTyping ? 'opacity-100' : 'animate-pulse'
                   }`}
                   style={{
@@ -3387,7 +3457,13 @@ export default function BossTowerGamePage() {
                           wordElementsRef.current[idx] = el;
                         }}
                         className={`relative inline-block align-baseline whitespace-nowrap ${
-                          item.isGolden ? 'text-amber-500' : 'text-gray-800'
+                          item.isGolden
+                            ? isDarkMode
+                              ? 'text-amber-400'
+                              : 'text-amber-500'
+                            : isDarkMode
+                              ? 'text-slate-100'
+                              : 'text-gray-800'
                         }`}
                       >
                         {toStandardDisplayOrder(targetWord)}
@@ -3409,8 +3485,10 @@ export default function BossTowerGamePage() {
                       className="relative inline-block align-baseline whitespace-nowrap underline decoration-red-500 underline-offset-4 decoration-2"
                     >
                       <span className="inline">
-                        {renderThaiWordWithColors(targetWord, typedLen, typedWord, item.isGolden)}
-                        {hasOverflow && <span className="text-red-900/70">{overflowChars}</span>}
+                        {renderThaiWordWithColors(targetWord, typedLen, typedWord, item.isGolden, isDarkMode)}
+                        {hasOverflow && (
+                          <span className={isDarkMode ? 'text-rose-400/85' : 'text-red-900/70'}>{overflowChars}</span>
+                        )}
                       </span>
                     </span>
                   );
@@ -3431,8 +3509,10 @@ export default function BossTowerGamePage() {
                       className="relative inline-block align-baseline whitespace-nowrap"
                     >
                       <span className="inline">
-                        {renderThaiWordWithColors(targetWord, typedLen, inputBuffer, item.isGolden)}
-                        {hasOverflow && <span className="text-red-900/70">{overflowChars}</span>}
+                        {renderThaiWordWithColors(targetWord, typedLen, inputBuffer, item.isGolden, isDarkMode)}
+                        {hasOverflow && (
+                          <span className={isDarkMode ? 'text-rose-400/85' : 'text-red-900/70'}>{overflowChars}</span>
+                        )}
                       </span>
 
                       {/* Hidden reference span for smooth caret measurement */}
@@ -3455,7 +3535,13 @@ export default function BossTowerGamePage() {
                       wordElementsRef.current[idx] = el;
                     }}
                     className={`relative inline-block align-baseline whitespace-nowrap ${
-                      item.isGolden ? 'text-amber-400' : 'text-gray-300'
+                      item.isGolden
+                        ? isDarkMode
+                          ? 'text-amber-300/80'
+                          : 'text-amber-400'
+                        : isDarkMode
+                          ? 'text-slate-500'
+                          : 'text-gray-300'
                     }`}
                   >
                     {toStandardDisplayOrder(targetWord)}
@@ -3468,14 +3554,16 @@ export default function BossTowerGamePage() {
           {/* ROW 2: Next Row Preview (smooth upward reveal) */}
           <div
             key={`row2-${rowGen}`}
-            className={`flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-slate-100 pt-4 text-sm sm:text-base font-medium text-slate-400 ${
+            className={`flex w-full flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t pt-4 text-sm sm:text-base font-medium ${
+              isDarkMode ? 'border-slate-800 text-slate-500' : 'border-slate-100 text-slate-400'
+            } ${
               rowGen > 0 ? 'animate-boss-row-reveal' : ''
             }`}
           >
             {nextRow.map((item, idx) => (
               <span
                 key={`next-${idx}-${item.word}`}
-                className={item.isGolden ? 'text-amber-500/80 font-semibold' : ''}
+                className={item.isGolden ? (isDarkMode ? 'text-amber-400/75 font-semibold' : 'text-amber-500/80 font-semibold') : ''}
               >
                 {toStandardDisplayOrder(
                   language === 'english' && isCapsLockOn ? item.word.toUpperCase() : item.word
@@ -3485,7 +3573,11 @@ export default function BossTowerGamePage() {
           </div>
 
           {/* Integrated Bottom Controls inside Card: Single-row compact minimal style */}
-          <div className="w-full mt-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 pt-4 border-t border-gray-100 select-none">
+          <div
+            className={`w-full mt-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 pt-4 border-t select-none ${
+              isDarkMode ? 'border-slate-800' : 'border-gray-100'
+            }`}
+          >
             {/* Left: Restart + Hero + Shop + Leaderboard + Inline Stats */}
             <div className="flex flex-wrap lg:flex-nowrap items-center gap-2 sm:gap-2.5 min-w-0">
               <button
@@ -3493,7 +3585,9 @@ export default function BossTowerGamePage() {
                 onClick={() => (phase === 'playing' ? triggerGameOver(floor) : resetRun())}
                 title={phase === 'playing' ? 'จบรอบและสรุปผล' : 'เริ่มใหม่ (เงิน & สกิลอยู่ครบ)'}
                 aria-label={phase === 'playing' ? 'จบรอบและสรุปผล' : 'เริ่มใหม่'}
-                className="text-gray-400 hover:text-gray-800 transition-all duration-150 hover:scale-110 active:scale-90 cursor-pointer p-1 select-none shrink-0"
+                className={`transition-all duration-150 hover:scale-110 active:scale-90 cursor-pointer p-1 select-none shrink-0 ${
+                  isDarkMode ? 'text-slate-400 hover:text-slate-100' : 'text-gray-400 hover:text-gray-800'
+                }`}
               >
                 <RefreshCw size={18} strokeWidth={2.5} />
               </button>
@@ -3505,8 +3599,12 @@ export default function BossTowerGamePage() {
                 title={canOpenShop ? 'เลือกสายอาชีพตัวละคร' : 'เปลี่ยนตัวละครได้ก่อนเริ่มเกม'}
                 className={
                   canOpenShop
-                    ? 'inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-gray-900 transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer px-1 py-1 select-none whitespace-nowrap shrink-0'
-                    : 'inline-flex cursor-not-allowed items-center gap-1.5 text-sm font-bold text-gray-300 px-1 py-1 select-none whitespace-nowrap shrink-0'
+                    ? `inline-flex items-center gap-1.5 text-sm font-bold transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer px-1 py-1 select-none whitespace-nowrap shrink-0 ${
+                        isDarkMode ? 'text-slate-300 hover:text-white' : 'text-gray-500 hover:text-gray-900'
+                      }`
+                    : `inline-flex cursor-not-allowed items-center gap-1.5 text-sm font-bold px-1 py-1 select-none whitespace-nowrap shrink-0 ${
+                        isDarkMode ? 'text-slate-600' : 'text-gray-300'
+                      }`
                 }
               >
                 <Users size={17} strokeWidth={2.4} />
@@ -3520,8 +3618,12 @@ export default function BossTowerGamePage() {
                 title={canOpenShop ? 'เปิดร้านอัปสกิลถาวร' : 'อัปสกิลได้ก่อนเริ่มเกม'}
                 className={
                   canOpenShop
-                    ? 'inline-flex items-center gap-1.5 text-sm font-bold text-gray-400 hover:text-gray-800 transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer px-1 py-1 select-none whitespace-nowrap shrink-0'
-                    : 'inline-flex cursor-not-allowed items-center gap-1.5 text-sm font-bold text-gray-300 px-1 py-1 select-none whitespace-nowrap shrink-0'
+                    ? `inline-flex items-center gap-1.5 text-sm font-bold transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer px-1 py-1 select-none whitespace-nowrap shrink-0 ${
+                        isDarkMode ? 'text-slate-400 hover:text-white' : 'text-gray-400 hover:text-gray-800'
+                      }`
+                    : `inline-flex cursor-not-allowed items-center gap-1.5 text-sm font-bold px-1 py-1 select-none whitespace-nowrap shrink-0 ${
+                        isDarkMode ? 'text-slate-600' : 'text-gray-300'
+                      }`
                 }
               >
                 <Store size={17} strokeWidth={2.4} />
@@ -3532,40 +3634,48 @@ export default function BossTowerGamePage() {
                 type="button"
                 onClick={openLeaderboard}
                 title="เปิดตารางอันดับหอคอยปราบบอส"
-                className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-400 hover:text-gray-800 transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer px-1 py-1 select-none whitespace-nowrap shrink-0"
+                className={`inline-flex items-center gap-1.5 text-sm font-bold transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer px-1 py-1 select-none whitespace-nowrap shrink-0 ${
+                  isDarkMode ? 'text-slate-400 hover:text-white' : 'text-gray-400 hover:text-gray-800'
+                }`}
               >
                 <Trophy size={17} strokeWidth={2.4} />
                 <span>อันดับ</span>
               </button>
 
-              <div className="hidden sm:block w-[1px] h-4 bg-gray-200 shrink-0" />
+              <div className={`hidden sm:block w-[1px] h-4 shrink-0 ${isDarkMode ? 'bg-slate-700' : 'bg-gray-200'}`} />
 
               {/* Moved Stats: Best Floor · WPM · Gold */}
-              <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-gray-500 tabular-nums whitespace-nowrap">
+              <div
+                className={`inline-flex items-center gap-2 text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap ${
+                  isDarkMode ? 'text-slate-400' : 'text-gray-500'
+                }`}
+              >
                 <span className="inline-flex items-center gap-1">
                   <Trophy size={14} className="text-amber-500 fill-amber-400 shrink-0" />
-                  <span className="font-extrabold text-gray-700">ชั้น {bestFloor || 1}</span>
+                  <span className={`font-extrabold ${isDarkMode ? 'text-slate-200' : 'text-gray-700'}`}>ชั้น {bestFloor || 1}</span>
                 </span>
-                <span className="h-3.5 w-[1px] bg-gray-200" aria-hidden="true" />
+                <span className={`h-3.5 w-[1px] ${isDarkMode ? 'bg-slate-700' : 'bg-gray-200'}`} aria-hidden="true" />
                 <span className="inline-flex items-center gap-1">
                   <Zap size={14} className="text-[#3498db] fill-[#3498db] shrink-0" />
-                  <span className="font-extrabold text-gray-700">{liveWpm}</span>
-                  <span className="text-[11px] font-bold text-gray-400">WPM</span>
+                  <span className={`font-extrabold ${isDarkMode ? 'text-slate-200' : 'text-gray-700'}`}>{liveWpm}</span>
+                  <span className={`text-[11px] font-bold ${isDarkMode ? 'text-slate-500' : 'text-gray-400'}`}>WPM</span>
                 </span>
-                <span className="h-3.5 w-[1px] bg-gray-200" aria-hidden="true" />
+                <span className={`h-3.5 w-[1px] ${isDarkMode ? 'bg-slate-700' : 'bg-gray-200'}`} aria-hidden="true" />
                 <span
                   key={`gold-hud-${goldPopKey}`}
-                  className={`inline-flex items-center gap-1 text-amber-600 font-extrabold ${
+                  className={`inline-flex items-center gap-1 font-extrabold ${
+                    isDarkMode ? 'text-amber-400' : 'text-amber-600'
+                  } ${
                     goldPopKey > 0 ? 'animate-gold-pop' : ''
                   }`}
                 >
-                  <Coins size={14} className="text-amber-600 fill-amber-400 shrink-0" />
+                  <Coins size={14} className="text-amber-500 fill-amber-400 shrink-0" />
                   <span>{gold.toLocaleString()}G</span>
                 </span>
               </div>
             </div>
 
-            {/* Right: Language + Difficulty + Sound + Tutorial */}
+            {/* Right: Language + Difficulty + Sound + Dark Mode + Tutorial */}
             <div className="flex items-center gap-2 sm:gap-2.5 text-xs sm:text-sm font-bold whitespace-nowrap shrink-0">
               <div className="flex items-center gap-1.5">
                 <button
@@ -3573,8 +3683,8 @@ export default function BossTowerGamePage() {
                   onClick={() => setLanguage('thai')}
                   className={
                     language === 'thai'
-                      ? 'text-gray-800 font-extrabold transition cursor-pointer px-0.5 py-0.5'
-                      : 'text-gray-400 hover:text-gray-700 transition cursor-pointer px-0.5 py-0.5'
+                      ? `${isDarkMode ? 'text-slate-100' : 'text-gray-800'} font-extrabold transition cursor-pointer px-0.5 py-0.5`
+                      : `${isDarkMode ? 'text-slate-500 hover:text-slate-200' : 'text-gray-400 hover:text-gray-700'} transition cursor-pointer px-0.5 py-0.5`
                   }
                 >
                   ไทย
@@ -3584,15 +3694,15 @@ export default function BossTowerGamePage() {
                   onClick={() => setLanguage('english')}
                   className={
                     language === 'english'
-                      ? 'text-gray-800 font-extrabold transition cursor-pointer px-0.5 py-0.5'
-                      : 'text-gray-400 hover:text-gray-700 transition cursor-pointer px-0.5 py-0.5'
+                      ? `${isDarkMode ? 'text-slate-100' : 'text-gray-800'} font-extrabold transition cursor-pointer px-0.5 py-0.5`
+                      : `${isDarkMode ? 'text-slate-500 hover:text-slate-200' : 'text-gray-400 hover:text-gray-700'} transition cursor-pointer px-0.5 py-0.5`
                   }
                 >
                   EN
                 </button>
               </div>
 
-              <div className="w-[1px] h-4 bg-gray-200" />
+              <div className={`w-[1px] h-4 ${isDarkMode ? 'bg-slate-700' : 'bg-gray-200'}`} />
 
               <div className="flex items-center gap-1.5">
                 <button
@@ -3600,8 +3710,8 @@ export default function BossTowerGamePage() {
                   onClick={() => setDifficulty('normal')}
                   className={
                     difficulty === 'normal'
-                      ? 'text-gray-800 font-extrabold transition cursor-pointer px-0.5 py-0.5'
-                      : 'text-gray-400 hover:text-gray-700 transition cursor-pointer px-0.5 py-0.5'
+                      ? `${isDarkMode ? 'text-slate-100' : 'text-gray-800'} font-extrabold transition cursor-pointer px-0.5 py-0.5`
+                      : `${isDarkMode ? 'text-slate-500 hover:text-slate-200' : 'text-gray-400 hover:text-gray-700'} transition cursor-pointer px-0.5 py-0.5`
                   }
                 >
                   ปกติ
@@ -3613,22 +3723,36 @@ export default function BossTowerGamePage() {
                   className={
                     difficulty === 'hard'
                       ? 'text-rose-500 font-extrabold transition cursor-pointer px-0.5 py-0.5'
-                      : 'text-gray-400 hover:text-gray-700 transition cursor-pointer px-0.5 py-0.5'
+                      : `${isDarkMode ? 'text-slate-500 hover:text-slate-200' : 'text-gray-400 hover:text-gray-700'} transition cursor-pointer px-0.5 py-0.5`
                   }
                 >
                   เดือด
                 </button>
               </div>
 
-              <div className="w-[1px] h-4 bg-gray-200" />
+              <div className={`w-[1px] h-4 ${isDarkMode ? 'bg-slate-700' : 'bg-gray-200'}`} />
 
               <button
                 type="button"
                 onClick={() => setSfxEnabled((p) => !p)}
                 aria-label={sfxEnabled ? 'ปิดเสียง' : 'เปิดเสียง'}
-                className="text-gray-400 hover:text-gray-800 transition-all duration-150 hover:scale-110 active:scale-90 cursor-pointer p-1 select-none"
+                className={`transition-all duration-150 hover:scale-110 active:scale-90 cursor-pointer p-1 select-none ${
+                  isDarkMode ? 'text-slate-400 hover:text-slate-100' : 'text-gray-400 hover:text-gray-800'
+                }`}
               >
                 {sfxEnabled ? <Volume2 size={18} strokeWidth={2.4} /> : <VolumeX size={18} strokeWidth={2.4} />}
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleDarkMode}
+                title={isDarkMode ? 'โหมดสว่าง' : 'โหมดมืด (เฉพาะหน้าเกม)'}
+                aria-label={isDarkMode ? 'สลับเป็นโหมดสว่าง' : 'สลับเป็นโหมดมืด'}
+                className={`transition-all duration-150 hover:scale-110 active:scale-90 cursor-pointer p-1 select-none ${
+                  isDarkMode ? 'text-amber-300 hover:text-amber-200' : 'text-gray-400 hover:text-gray-800'
+                }`}
+              >
+                {isDarkMode ? <Sun size={18} strokeWidth={2.4} /> : <Moon size={18} strokeWidth={2.4} />}
               </button>
 
               <button
@@ -3636,7 +3760,9 @@ export default function BossTowerGamePage() {
                 onClick={() => setIsTutorialOpen(true)}
                 title="วิธีเล่น"
                 aria-label="วิธีเล่น"
-                className="text-gray-400 hover:text-gray-800 transition-all duration-150 hover:scale-110 active:scale-90 cursor-pointer p-1 select-none"
+                className={`transition-all duration-150 hover:scale-110 active:scale-90 cursor-pointer p-1 select-none ${
+                  isDarkMode ? 'text-slate-400 hover:text-slate-100' : 'text-gray-400 hover:text-gray-800'
+                }`}
               >
                 <HelpCircle size={18} strokeWidth={2.4} />
               </button>
@@ -3647,8 +3773,12 @@ export default function BossTowerGamePage() {
 
           {/* === SEO CONTENT & FAQ SECTION (Collapsible — 100% indexable by Google) === */}
           <section className="-mt-6 w-full">
-            <div className="bg-white border border-t-0 border-slate-200 px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3">
-              <h2 className="min-w-0 flex-1 truncate text-xs sm:text-sm font-bold text-slate-700">
+            <div
+              className={`border border-t-0 px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3 transition-colors duration-200 ${
+                isDarkMode ? 'bg-slate-900 border-slate-700' : 'bg-white border-slate-200'
+              }`}
+            >
+              <h2 className={`min-w-0 flex-1 truncate text-xs sm:text-sm font-bold ${isDarkMode ? 'text-slate-200' : 'text-slate-700'}`}>
                 เกมฝึกพิมพ์ดีดออนไลน์ฟรี หอคอยปราบบอส (Pixel RPG ไทย &amp; อังกฤษ)
               </h2>
               <button
@@ -3656,7 +3786,11 @@ export default function BossTowerGamePage() {
                 onClick={() => setIsSeoExpanded((prev) => !prev)}
                 aria-expanded={isSeoExpanded}
                 aria-controls="boss-tower-seo-details"
-                className="inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 bg-slate-100 hover:bg-slate-200/80 text-slate-600 font-bold text-[11px] whitespace-nowrap transition-colors cursor-pointer select-none"
+                className={`inline-flex shrink-0 items-center gap-1.5 px-2.5 py-1 font-bold text-[11px] whitespace-nowrap transition-colors cursor-pointer select-none ${
+                  isDarkMode
+                    ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+                    : 'bg-slate-100 hover:bg-slate-200/80 text-slate-600'
+                }`}
               >
                 <span>{isSeoExpanded ? 'ซ่อนคู่มือ' : 'คู่มือเกม'}</span>
                 <span className={`inline-block transition-transform duration-200 ${isSeoExpanded ? 'rotate-180' : ''}`}>▾</span>
@@ -3671,8 +3805,18 @@ export default function BossTowerGamePage() {
                   : 'max-h-0 opacity-0 pointer-events-none mt-0 overflow-hidden'
               }`}
             >
-              <article className="bg-white border border-slate-200 p-6 sm:p-8 text-slate-600 space-y-6 select-text">
-                <p className="text-sm leading-relaxed text-slate-500 border-b border-slate-100 pb-4">
+              <article
+                className={`border p-6 sm:p-8 space-y-6 select-text ${
+                  isDarkMode
+                    ? 'bg-slate-900 border-slate-700 text-slate-300'
+                    : 'bg-white border-slate-200 text-slate-600'
+                }`}
+              >
+                <p
+                  className={`text-sm leading-relaxed border-b pb-4 ${
+                    isDarkMode ? 'text-slate-400 border-slate-800' : 'text-slate-500 border-slate-100'
+                  }`}
+                >
                   เปลี่ยนการซ้อมพิมพ์สัมผัส 10 นิ้วที่น่าเบื่อให้กลายเป็นการผจญภัย <strong>เกมฝึกพิมพ์ดีด RPG</strong> บนเว็บเบราว์เซอร์
                   ไม่ต้องดาวน์โหลด ไม่ต้องติดตั้ง เล่นฟรีได้ทันทีทั้ง <strong>ภาษาไทย</strong> และ <strong>ภาษาอังกฤษ</strong>
                   ทุกคำที่พิมพ์ถูกต้องจะกลายเป็นพลังโจมตีเพื่อพิชิตมอนสเตอร์ 12 ด่าน 72 ตัว และไต่สู่โหมดไร้ขีดจำกัด (Endless Mode)
@@ -3680,10 +3824,10 @@ export default function BossTowerGamePage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm leading-relaxed">
                   <section className="space-y-2">
-                    <h3 className="text-base font-extrabold text-slate-800">
+                    <h3 className={`text-base font-extrabold ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                       เลือกเล่นได้ 5 สายอาชีพ ตามสไตล์การฝึกพิมพ์ของคุณ
                     </h3>
-                    <ul className="list-disc pl-5 space-y-1 text-slate-600">
+                    <ul className={`list-disc pl-5 space-y-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                       <li><strong>อัศวิน (Knight)</strong> — เลือดเยอะและมีโล่เริ่มต้น เหมาะสำหรับมือใหม่ฝึกพิมพ์คำความยาวปานกลาง</li>
                       <li><strong>นักดาบ (Swordsman)</strong> — เน้นพิมพ์คำยาวเพื่อปลดปล่อยดาเมจหนักสะใจ ฝึกสมาธิและความแม่นยำ</li>
                       <li><strong>นักธนู (Archer)</strong> — เน้นคำสั้นพิมพ์รัวไว ปั่นคอมโบต่อเนื่อง ช่วยฝึกจังหวะการเคาะ Spacebar และเพิ่ม WPM</li>
@@ -3693,10 +3837,10 @@ export default function BossTowerGamePage() {
                   </section>
 
                   <section className="space-y-2">
-                    <h3 className="text-base font-extrabold text-slate-800">
+                    <h3 className={`text-base font-extrabold ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                       จุดเด่นของเกมฝึกพิมพ์เร็ว หอคอยปราบบอส PIMWAI
                     </h3>
-                    <ul className="list-disc pl-5 space-y-1 text-slate-600">
+                    <ul className={`list-disc pl-5 space-y-1 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                       <li><strong>12 ด่านแฟนตาซี + มอนสเตอร์ 72 ตัว</strong> พร้อมบอสใหญ่ทุกๆ 10 ชั้น และปลดล็อก <strong>โหมดไร้ขีดจำกัด ∞</strong> เมื่อผ่านชั้น 120</li>
                       <li><strong>อัปเกรดสกิลถาวร 8 สาย</strong> เงินและเลเวลสกิลไม่หายเมื่อเริ่มรอบใหม่</li>
                       <li><strong>รับ EXP แรงค์และนับ Streak รายวัน</strong> คูณตามระดับแรงค์เดียวกับโหมดพิมพ์ด่วน พร้อมตารางจัดอันดับผู้กล้าที่ไปได้ไกลที่สุด</li>
@@ -3705,39 +3849,39 @@ export default function BossTowerGamePage() {
                   </section>
                 </div>
 
-                <section className="space-y-2.5 border-t border-slate-100 pt-5">
-                  <h3 className="text-base font-extrabold text-slate-800">คำถามที่พบบ่อย (FAQ)</h3>
+                <section className={`space-y-2.5 border-t pt-5 ${isDarkMode ? 'border-slate-800' : 'border-slate-100'}`}>
+                  <h3 className={`text-base font-extrabold ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>คำถามที่พบบ่อย (FAQ)</h3>
                   <div className="space-y-2 text-sm">
-                    <details className="group border border-slate-200 bg-slate-50/70 px-4 py-2.5">
-                      <summary className="cursor-pointer font-bold text-slate-800 list-none flex items-center justify-between">
+                    <details className={`group border px-4 py-2.5 ${isDarkMode ? 'border-slate-700 bg-slate-800/60' : 'border-slate-200 bg-slate-50/70'}`}>
+                      <summary className={`cursor-pointer font-bold list-none flex items-center justify-between ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                         <span>เกมฝึกพิมพ์ดีด หอคอยปราบบอส เล่นฟรีไม่ต้องโหลดใช่ไหม?</span>
                         <span className="text-slate-400 group-open:rotate-180 transition-transform">▾</span>
                       </summary>
-                      <p className="mt-2 text-slate-600">
+                      <p className={`mt-2 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                         เล่นฟรี 100% ผ่านเบราว์เซอร์ได้ทันทีโดยไม่ต้องติดตั้งโปรแกรม รองรับทั้งคีย์บอร์ดภาษาไทยและภาษาอังกฤษ
                       </p>
                     </details>
-                    <details className="group border border-slate-200 bg-slate-50/70 px-4 py-2.5">
-                      <summary className="cursor-pointer font-bold text-slate-800 list-none flex items-center justify-between">
+                    <details className={`group border px-4 py-2.5 ${isDarkMode ? 'border-slate-700 bg-slate-800/60' : 'border-slate-200 bg-slate-50/70'}`}>
+                      <summary className={`cursor-pointer font-bold list-none flex items-center justify-between ${isDarkMode ? 'text-slate-100' : 'text-slate-800'}`}>
                         <span>เล่นโหมดเกมได้ EXP แรงค์และติดอันดับโลกไหม?</span>
                         <span className="text-slate-400 group-open:rotate-180 transition-transform">▾</span>
                       </summary>
-                      <p className="mt-2 text-slate-600">
+                      <p className={`mt-2 ${isDarkMode ? 'text-slate-300' : 'text-slate-600'}`}>
                         ได้ครับ เมื่อล็อกอินเข้าสู่ระบบ ทุกครั้งที่จบรอบจะได้รับ EXP แรงค์ตามจำนวนคำที่พิมพ์ถูกคูณด้วยตัวคูณแรงค์ของคุณ และบันทึกชั้นสูงสุดขึ้นตารางอันดับหอคอยอัตโนมัติ
                       </p>
                     </details>
                   </div>
                 </section>
 
-                <nav aria-label="โหมดฝึกพิมพ์อื่นใน PIMWAI" className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 text-xs font-bold">
+                <nav aria-label="โหมดฝึกพิมพ์อื่นใน PIMWAI" className={`flex flex-wrap items-center gap-2 border-t pt-4 text-xs font-bold ${isDarkMode ? 'border-slate-800' : 'border-slate-100'}`}>
                   <span className="text-slate-400">ฝึกพิมพ์โหมดอื่นๆ:</span>
-                  <Link href="/lessons" className="text-[#0c648b] hover:underline">บทเรียนฝึกพิมพ์สัมผัส 10 นิ้ว</Link>
-                  <span className="text-slate-300">•</span>
-                  <Link href="/tests" className="text-[#0c648b] hover:underline">ทดสอบความเร็วพิมพ์ดีด (WPM)</Link>
-                  <span className="text-slate-300">•</span>
-                  <Link href="/code" className="text-[#0c648b] hover:underline">โหมดฝึกพิมพ์โค้ดออนไลน์ฟรี</Link>
-                  <span className="text-slate-300">•</span>
-                  <Link href="/rankings" className="text-[#0c648b] hover:underline">ตารางจัดอันดับ PIMWAI</Link>
+                  <Link href="/lessons" className={`${isDarkMode ? 'text-sky-400' : 'text-[#0c648b]'} hover:underline`}>บทเรียนฝึกพิมพ์สัมผัส 10 นิ้ว</Link>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-300'}>•</span>
+                  <Link href="/tests" className={`${isDarkMode ? 'text-sky-400' : 'text-[#0c648b]'} hover:underline`}>ทดสอบความเร็วพิมพ์ดีด (WPM)</Link>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-300'}>•</span>
+                  <Link href="/code" className={`${isDarkMode ? 'text-sky-400' : 'text-[#0c648b]'} hover:underline`}>โหมดฝึกพิมพ์โค้ดออนไลน์ฟรี</Link>
+                  <span className={isDarkMode ? 'text-slate-600' : 'text-slate-300'}>•</span>
+                  <Link href="/rankings" className={`${isDarkMode ? 'text-sky-400' : 'text-[#0c648b]'} hover:underline`}>ตารางจัดอันดับ PIMWAI</Link>
                 </nav>
               </article>
             </div>

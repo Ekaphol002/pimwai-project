@@ -428,7 +428,7 @@ export function PixelSkillShopModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -701,7 +701,7 @@ export function PixelGameOverModal({
   const isNewRecord = floor >= bestFloor && floor > 1;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -917,7 +917,7 @@ export function PixelHeroSelectModal({
 }: PixelHeroSelectModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -1029,6 +1029,17 @@ export function PixelHeroSelectModal({
                           <span className="whitespace-nowrap border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-600">
                             {hero.wordLengthLabel}
                           </span>
+                          {hero.buffBadge && (
+                            <span
+                              className={`whitespace-nowrap px-1.5 py-0.5 text-[10px] font-black border ${
+                                hero.buffType === 'new'
+                                  ? 'border-orange-700 bg-orange-500 text-white'
+                                  : 'border-emerald-700 bg-emerald-600 text-white'
+                              }`}
+                            >
+                              {hero.buffBadge}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1036,6 +1047,18 @@ export function PixelHeroSelectModal({
                     <p className="mt-2.5 text-xs font-medium text-slate-600 leading-relaxed">
                       {hero.summary}
                     </p>
+                    {hero.buffSummary && (
+                      <div
+                        className={`mt-2 border px-2 py-1 text-[10px] font-bold leading-snug ${
+                          hero.buffType === 'new'
+                            ? 'border-orange-300 bg-orange-50 text-orange-900'
+                            : 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                        }`}
+                      >
+                        {hero.buffType === 'new' ? '★ ใหม่: ' : '▲ บัพ: '}
+                        {hero.buffSummary}
+                      </div>
+                    )}
                   </div>
 
                   {/* Stat Pips + Trait Strip / Unlock Purchase */}
@@ -1206,7 +1229,7 @@ export function PixelLeaderboardModal({
 }: PixelLeaderboardModalProps) {
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -1446,7 +1469,7 @@ export function PixelTutorialModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -1606,7 +1629,7 @@ export function PixelStageWarpModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 sm:p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
@@ -1848,7 +1871,7 @@ export function PixelEndlessBlessingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"

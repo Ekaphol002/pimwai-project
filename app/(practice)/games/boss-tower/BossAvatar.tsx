@@ -67,7 +67,7 @@ export default function BossAvatar({
         </div>
       )}
 
-      {isStageBoss && !isStunned && (
+      {isStageBoss && !isStunned && !disableIdle && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-2 rounded-full bg-amber-400/20 blur-xl"
@@ -78,7 +78,7 @@ export default function BossAvatar({
       <svg
         viewBox="0 0 18 18"
         shapeRendering="crispEdges"
-        className={`w-full h-full overflow-visible drop-shadow-md ${
+        className={`w-full h-full overflow-visible ${disableIdle ? '' : 'drop-shadow-md'} ${
           isIdle ? 'animate-pixel-idle-boss' : ''
         }`}
       >

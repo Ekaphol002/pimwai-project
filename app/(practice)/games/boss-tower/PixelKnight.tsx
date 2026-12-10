@@ -405,7 +405,7 @@ export default function PixelKnight({
       <svg
         viewBox="0 0 18 18"
         shapeRendering="crispEdges"
-        className={`w-full h-full overflow-visible drop-shadow-md transition-[filter] duration-100 ${
+        className={`w-full h-full overflow-visible ${disableIdle ? '' : 'drop-shadow-md'} transition-[filter] duration-100 ${
           isHurt ? 'pixel-hit-red' : ''
         } ${isIdle ? 'animate-pixel-idle-hero' : ''}`}
       >

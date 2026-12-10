@@ -27,6 +27,9 @@ export interface HeroClassConfig {
   stunPushback: number;
   isRanged: boolean;
   unlockCost?: number;
+  buffBadge?: string;
+  buffType?: 'buff' | 'new';
+  buffSummary?: string;
   stats: {
     atk: number; // 1..5
     hp: number; // 1..5
@@ -58,6 +61,9 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     goldenChance: 0.16,
     stunPushback: 32,
     isRanged: false,
+    buffBadge: 'บัพใหม่',
+    buffType: 'buff',
+    buffSummary: 'เพิ่มท่า HOLY SMITE! ทุกคำที่ 5 (+6–11% เลือดบอส & ฟื้นโล่ +1)',
     stats: { atk: 3, hp: 5, speed: 3, crit: 2, stun: 2 }
   },
   {
@@ -81,6 +87,9 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     goldenChance: 0.16,
     stunPushback: 32,
     isRanged: false,
+    buffBadge: 'บัพใหม่',
+    buffType: 'buff',
+    buffSummary: 'คลื่นดาบคู่ทะลุข้ามชั้น + เลือดไหลทุกวิ + ท่าประหาร',
     stats: { atk: 5, hp: 3, speed: 2, crit: 3, stun: 2 }
   },
   {
@@ -104,6 +113,9 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     goldenChance: 0.16,
     stunPushback: 32,
     isRanged: true,
+    buffBadge: 'บัพ',
+    buffType: 'buff',
+    buffSummary: 'เพิ่มเจาะเกราะคอมโบ 15x+ เป็น 4–7% เลือดมอน',
     stats: { atk: 2, hp: 2, speed: 5, crit: 3, stun: 2 }
   },
   {
@@ -150,6 +162,9 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     goldenChance: 0.16,
     stunPushback: 32,
     isRanged: false,
+    buffBadge: 'บัพใหม่',
+    buffType: 'buff',
+    buffSummary: 'ปามีดคุไน 3 เล่มทุกคำที่ 4 การันตีคริ (+7–12% เลือดบอส) & ปล้นทอง',
     stats: { atk: 3, hp: 2, speed: 4, crit: 5, stun: 2 }
   },
   {
@@ -174,6 +189,9 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     stunPushback: 34,
     isRanged: false,
     unlockCost: 25_000_000,
+    buffBadge: 'อาชีพใหม่',
+    buffType: 'new',
+    buffSummary: 'ยิ่งเลือดน้อยยิ่งตีแรง • คำที่ 4 ฟาดขวานคลั่งดูดเลือด',
     stats: { atk: 5, hp: 4, speed: 3, crit: 3, stun: 2 }
   },
   {
@@ -198,6 +216,9 @@ export const HERO_CLASSES: HeroClassConfig[] = [
     stunPushback: 38,
     isRanged: true,
     unlockCost: 50_000_000,
+    buffBadge: 'อาชีพใหม่',
+    buffType: 'new',
+    buffSummary: 'ฆ่ามอนปลุกอัศวินเงาสูงสุด 3 ตน แทงค์แทน & ตีแยกคูลดาวน์',
     stats: { atk: 4, hp: 2, speed: 3, crit: 2, stun: 4 }
   }
 ];
